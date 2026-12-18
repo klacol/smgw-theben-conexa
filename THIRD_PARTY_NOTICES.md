@@ -43,3 +43,23 @@ The notice is bundled verbatim as
 > Der obige Urheberrechtsvermerk und dieser Erlaubnisvermerk sind in allen Kopien oder Teilkopien der Software beizulegen.
 >
 > DIE SOFTWARE WIRD OHNE JEDE AUSDRÜCKLICHE ODER IMPLIZIERTE GARANTIE BEREITGESTELLT, EINSCHLIEẞLICH DER GARANTIE ZUR BENUTZUNG FÜR DEN VORGESEHENEN ODER EINEM BESTIMMTEN ZWECK SOWIE JEGLICHER RECHTSVERLETZUNG, JEDOCH NICHT DARAUF BESCHRÄNKT. IN KEINEM FALL SIND DIE AUTOREN ODER COPYRIGHTINHABER FÜR JEGLICHEN SCHADEN ODER SONSTIGE ANSPRÜCHE HAFTBAR ZU MACHEN, OB INFOLGE DER ERFÜLLUNG EINES VERTRAGES, EINES DELIKTES ODER ANDERS IM ZUSAMMENHANG MIT DER SOFTWARE ODER SONSTIGER VERWENDUNG DER SOFTWARE ENTSTANDEN.
+
+### Snapshot record
+
+- Recorded: 2026-12-18
+- Source: installed TRuDI 1.7.1 on Windows, product version
+  `1.7.1+9a6571325e37789c9080b8177d76a3c2ea2be473`
+- The wording was found in the installed `TRuDI.Backend.dll` and
+  `TRuDI.Backend.exe`. The binary stores the notice in an HTML page; the
+  archived file is the normalized plain-text version supplied by the user.
+- File: `smgw_theben_conexa/vde2418/LICENSE.TRuDI-Application.txt`
+- Size: 1181 bytes; UTF-8 without BOM; LF line endings; final newline
+- SHA-256 of the archived file:
+  `99302b716e1009a7c63016a56ca882f7a4205a0825de53ea6633fbe4b6a70718`
+- SHA-256 of the source `TRuDI.Backend.dll`:
+  `09fc3603ea0e3e55e2501e494a936d748fa2b82c89be72caba13ca6c89c17b11`
+- SHA-256 of the source `TRuDI.Backend.exe`:
+  `ec158fb399372d727ad199e041338569aea40abd5f4ef7a5632e079db15ac5b1`
+
+This dated copy is retained so that a later change to the notice displayed by
+TRuDI can be compared with the wording above.

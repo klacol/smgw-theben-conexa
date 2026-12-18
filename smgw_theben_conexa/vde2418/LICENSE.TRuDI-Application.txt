@@ -1,5 +1,3 @@
-TRuDI-Anwendungshinweis
-
 Lizenz
 Copyright (c) Arbeitskreis Bundesdisplay
 

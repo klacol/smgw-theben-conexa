@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import xml.etree.ElementTree as ET
+from hashlib import sha256
 from pathlib import Path
 from typing import Any
 
@@ -310,3 +311,21 @@ def test_non_origin_database_uses_taf_suffix_for_qualified_logical_name() -> Non
 )
 def test_status_word_mapping(raw: str, expected_fnn: str | None, expected_ptb: int) -> None:
     assert _status_fields(raw) == (expected_fnn, expected_ptb)
+
+
+def test_tru_di_application_license_snapshot_is_byte_exact() -> None:
+    path = (
+        Path(__file__).resolve().parents[1]
+        / "smgw_theben_conexa"
+        / "vde2418"
+        / "LICENSE.TRuDI-Application.txt"
+    )
+    data = path.read_bytes()
+
+    assert len(data) == 1181
+    assert sha256(data).hexdigest() == (
+        "99302b716e1009a7c63016a56ca882f7a4205a0825de53ea6633fbe4b6a70718"
+    )
+    assert data.startswith(b"Lizenz\nCopyright (c) Arbeitskreis Bundesdisplay\n")
+    assert data.endswith(b"VERWENDUNG DER SOFTWARE ENTSTANDEN.\n")
+    assert b"\r\n" not in data
