@@ -187,6 +187,232 @@ def _response_excerpt(response: Any, limit: int = 500) -> str:
     return re.sub(r"\s+", " ", text).strip()[:limit]
 
 
+def _parse_gateway_info(data: Mapping[str, Any]) -> SmgwInfo:
+    info = _expect_mapping(data, "smgw-info", "smgw-info")
+    firmware = _expect_mapping(info, "firmware-info", "smgw-info.firmware-info")
+    certificates = info.get("certificates", {})
+    if certificates is None:
+        certificates = {}
+    if not isinstance(certificates, dict):
+        raise ConexaProtocolError(
+            "Gateway response field 'smgw-info.certificates' is not an object"
+        )
+    return SmgwInfo(
+        smgw_id=_text(info, "smgw-id"),
+        smgw_state=_text(info, "smgw-state"),
+        smgw_time=_text(info, "smgw-time"),
+        firmware_info=FirmwareInfo(
+            component=_text(firmware, "component"),
+            version=_text(firmware, "version"),
+            hash=_text(firmware, "hash"),
+        ),
+        certificates=certificates,
+        version=_text(data, "version"),
+        elapsed_time=_text(data, "elapsed-time"),
+    )
+
+
+def _parse_usage_points(data: Mapping[str, Any]) -> list[UsagePoint]:
+    root = _expect_mapping(data, "user-info", "user-info")
+    raw_points = _expect_list(root, "usage-points", "user-info.usage-points")
+    points: list[UsagePoint] = []
+    for raw_point in _expect_dict_items(raw_points, "user-info.usage-points"):
+        raw_periods = raw_point.get("billing-Periods")
+        if raw_periods is None:
+            raw_periods = raw_point.get("billing-periods", [])
+        if raw_periods is None:
+            raw_periods = []
+        if not isinstance(raw_periods, list):
+            raise ConexaProtocolError(
+                "Gateway response field 'usage-points[].billing-Periods' is not a list"
+            )
+        raw_meters = raw_point.get("meter", [])
+        if raw_meters is None:
+            raw_meters = []
+        if not isinstance(raw_meters, list):
+            raise ConexaProtocolError("Gateway response field 'usage-points[].meter' is not a list")
+
+        periods = [
+            BillingPeriod(
+                start_time=_text(period, "start-time"),
+                end_time=_text(period, "end-time"),
+            )
+            for period in _expect_dict_items(raw_periods, "usage-points[].billing-Periods")
+        ]
+        meters = [
+            Meter(meter_id=_text(meter, "meter-id"))
+            for meter in _expect_dict_items(raw_meters, "usage-points[].meter")
+        ]
+        points.append(
+            UsagePoint(
+                usage_point_id=_text(raw_point, "usage-point-id"),
+                usage_point_name=_text(raw_point, "usage-point-name"),
+                metering_point_id=_text(raw_point, "metering-point-id"),
+                taf_number=_text(raw_point, "taf-number"),
+                taf_state=_text(raw_point, "taf-state"),
+                start_time=_text(raw_point, "start-time"),
+                end_time=_text(raw_point, "end-time"),
+                capture_time=_text(raw_point, "capture-time"),
+                delivery_id=_text(raw_point, "delivery-id"),
+                on_demand_profile_configured=_text(raw_point, "on-demand-profile-configured"),
+                billing_periods=periods,
+                meter=meters,
+            )
+        )
+    return points
+
+
+def _parse_usage_point_info(data: Mapping[str, Any]) -> UsagePointInfo:
+    info = _expect_mapping(data, "usage-point-info", "usage-point-info")
+    raw_databases = _expect_list(info, "databases", "usage-point-info.databases")
+    raw_emts = _expect_list(info, "emts", "usage-point-info.emts")
+    return UsagePointInfo(
+        usage_point_id=_text(info, "usage-point-id"),
+        usage_point_name=_text(info, "usage-point-name"),
+        taf_profile=_text(info, "taf-profile"),
+        transparency_bit=_text(info, "transparency-bit"),
+        emts=[str(item) for item in raw_emts],
+        databases=list(_expect_dict_items(raw_databases, "usage-point-info.databases")),
+    )
+
+
+def _validate_log_parameters(
+    fromtime: str | datetime | None,
+    totime: str | datetime | None,
+    fromindex: int | None,
+    count: int | None,
+) -> None:
+    if count is not None and (isinstance(count, bool) or not isinstance(count, int) or count < 1):
+        raise ValueError("count must be a positive integer")
+    if fromindex is not None and (
+        isinstance(fromindex, bool) or not isinstance(fromindex, int) or fromindex < 0
+    ):
+        raise ValueError("fromindex must be a non-negative integer")
+
+    combination = (
+        fromtime is not None,
+        totime is not None,
+        fromindex is not None,
+        count is not None,
+    )
+    if combination not in _ALLOWED_LOG_PARAMETERS:
+        raise ValueError(
+            "Invalid combination of log parameters. Allowed are: none, fromtime, "
+            "totime, fromtime+totime, fromindex, count, fromindex+count, "
+            "fromtime+count and fromtime+totime+count"
+        )
+
+
+def _build_log_parameters(
+    fromtime: str | datetime | None,
+    totime: str | datetime | None,
+    fromindex: int | None,
+    count: int | None,
+) -> dict[str, Any]:
+    _validate_log_parameters(fromtime, totime, fromindex, count)
+    params: dict[str, Any] = {}
+    if fromtime is not None:
+        params["fromtime"] = _iso_z(_parse_iso_time(fromtime, "fromtime"))
+    if totime is not None:
+        params["totime"] = _iso_z(_parse_iso_time(totime, "totime"))
+    if fromindex is not None:
+        params["fromindex"] = fromindex
+    if count is not None:
+        params["count"] = min(count, MAX_LOG_COUNT)
+    return params
+
+
+def _parse_log_entries(data: Mapping[str, Any]) -> list[LogEntry]:
+    root = _expect_mapping(data, "log", "log")
+    raw_entries = _expect_list(root, "entries", "log.entries")
+    return [
+        LogEntry(
+            index=_text(entry, "index"),
+            record_number=_text(entry, "record-number"),
+            event_id=_text(entry, "event-id"),
+            event_sub_id=_text(entry, "event-sub-id"),
+            level=_text(entry, "level"),
+            outcome=_text(entry, "outcome"),
+            vendor_id=_text(entry, "vendor-id"),
+            subject_identity=_text(entry, "subject-identity"),
+            user_identity=_text(entry, "user-identity"),
+            time=_text(entry, "time"),
+            message=_text(entry, "message"),
+            version=_text(entry, "version"),
+        )
+        for entry in _expect_dict_items(raw_entries, "log.entries")
+    ]
+
+
+def _build_readings_parameters(
+    usage_point_id: str,
+    database: DatabaseType | str,
+    channels: Sequence[str] | None,
+    last_reading: bool,
+    fromtime: str | datetime | None,
+    totime: str | datetime | None,
+) -> dict[str, Any]:
+    if not isinstance(last_reading, bool):
+        raise TypeError("last_reading must be a bool")
+    db_type = _coerce_database(database)
+    params: dict[str, Any] = {
+        "usage-point-id": usage_point_id,
+        "database": db_type.value,
+        "last-reading": last_reading,
+    }
+
+    if channels is not None:
+        if isinstance(channels, str):
+            raise TypeError("channels must be a sequence of OBIS codes, not a string")
+        channel_list = list(channels)
+        if channel_list:
+            for channel in channel_list:
+                if not isinstance(channel, str) or not channel.strip():
+                    raise ValueError("every channel must be a non-empty OBIS string")
+            # The gateway expects the key 'obis'; 'channel' is ignored.
+            params["channels"] = [{"obis": channel.strip()} for channel in channel_list]
+
+    if not last_reading:
+        if fromtime is None and totime is None:
+            end = _utcnow()
+            start = end - DEFAULT_READING_LOOKBACK
+        elif fromtime is None or totime is None:
+            raise ValueError("fromtime and totime must be supplied together")
+        else:
+            start = _parse_iso_time(fromtime, "fromtime")
+            end = _parse_iso_time(totime, "totime")
+        if start >= end:
+            raise ValueError("fromtime must be earlier than totime")
+        if end - start > MAX_READING_RANGE:
+            raise ValueError("The requested reading range exceeds 31 days")
+        params["fromtime"] = _iso_z(start)
+        params["totime"] = _iso_z(end)
+    return params
+
+
+def _parse_channel_readings(data: Mapping[str, Any]) -> list[ChannelReadings]:
+    root = _expect_mapping(data, "readings", "readings")
+    raw_channels = _expect_list(root, "channels", "readings.channels")
+    result: list[ChannelReadings] = []
+    for raw_channel in _expect_dict_items(raw_channels, "readings.channels"):
+        raw_readings = _expect_list(raw_channel, "readings", "readings.channels[].readings")
+        readings = [
+            Reading(
+                capture_time=_text(reading, "capture-time"),
+                target_time=_text(reading, "target-time"),
+                value=_text(reading, "value"),
+                cosem_status=_text(reading, "cosem-status"),
+                meter_status=_text(reading, "meter-status"),
+                smgw_status=_text(reading, "smgw-status"),
+                owner_number=_text(reading, "owner-number"),
+                signature=reading.get("signature"),
+            )
+            for reading in _expect_dict_items(raw_readings, "readings.channels[].readings")
+        ]
+        result.append(ChannelReadings(obis=_text(raw_channel, "obis"), readings=readings))
+    return result
+
+
 class ConexaClient:
     """Client for a Theben CONEXA 3.0 Smart Meter Gateway.
 
@@ -508,30 +734,7 @@ class ConexaClient:
         """Fetch gateway information (``smgw-info``)."""
 
         logger.info("Fetching gateway information")
-        data = self._post_json("smgw-info")
-        info = _expect_mapping(data, "smgw-info", "smgw-info")
-        firmware = _expect_mapping(info, "firmware-info", "smgw-info.firmware-info")
-        certificates = info.get("certificates", {})
-        if certificates is None:
-            certificates = {}
-        if not isinstance(certificates, dict):
-            raise ConexaProtocolError(
-                "Gateway response field 'smgw-info.certificates' is not an object"
-            )
-
-        result = SmgwInfo(
-            smgw_id=_text(info, "smgw-id"),
-            smgw_state=_text(info, "smgw-state"),
-            smgw_time=_text(info, "smgw-time"),
-            firmware_info=FirmwareInfo(
-                component=_text(firmware, "component"),
-                version=_text(firmware, "version"),
-                hash=_text(firmware, "hash"),
-            ),
-            certificates=certificates,
-            version=_text(data, "version"),
-            elapsed_time=_text(data, "elapsed-time"),
-        )
+        result = _parse_gateway_info(self._post_json("smgw-info"))
         self.gateway_info = result
         return result
 
@@ -539,57 +742,7 @@ class ConexaClient:
         """Fetch all tariff usage points (``user-info``)."""
 
         logger.info("Fetching tariff usage points")
-        data = self._post_json("user-info")
-        root = _expect_mapping(data, "user-info", "user-info")
-        raw_points = _expect_list(root, "usage-points", "user-info.usage-points")
-        points: list[UsagePoint] = []
-        for raw_point in _expect_dict_items(raw_points, "user-info.usage-points"):
-            billing_key = "billing-Periods"
-            raw_periods = raw_point.get(billing_key)
-            if raw_periods is None:
-                raw_periods = raw_point.get("billing-periods", [])
-            if raw_periods is None:
-                raw_periods = []
-            if not isinstance(raw_periods, list):
-                raise ConexaProtocolError(
-                    "Gateway response field 'usage-points[].billing-Periods' is not a list"
-                )
-            raw_meters = raw_point.get("meter", [])
-            if raw_meters is None:
-                raw_meters = []
-            if not isinstance(raw_meters, list):
-                raise ConexaProtocolError(
-                    "Gateway response field 'usage-points[].meter' is not a list"
-                )
-
-            periods = [
-                BillingPeriod(
-                    start_time=_text(period, "start-time"),
-                    end_time=_text(period, "end-time"),
-                )
-                for period in _expect_dict_items(raw_periods, "usage-points[].billing-Periods")
-            ]
-            meters = [
-                Meter(meter_id=_text(meter, "meter-id"))
-                for meter in _expect_dict_items(raw_meters, "usage-points[].meter")
-            ]
-            points.append(
-                UsagePoint(
-                    usage_point_id=_text(raw_point, "usage-point-id"),
-                    usage_point_name=_text(raw_point, "usage-point-name"),
-                    metering_point_id=_text(raw_point, "metering-point-id"),
-                    taf_number=_text(raw_point, "taf-number"),
-                    taf_state=_text(raw_point, "taf-state"),
-                    start_time=_text(raw_point, "start-time"),
-                    end_time=_text(raw_point, "end-time"),
-                    capture_time=_text(raw_point, "capture-time"),
-                    delivery_id=_text(raw_point, "delivery-id"),
-                    on_demand_profile_configured=_text(raw_point, "on-demand-profile-configured"),
-                    billing_periods=periods,
-                    meter=meters,
-                )
-            )
-        return points
+        return _parse_usage_points(self._post_json("user-info"))
 
     def get_active_usage_points(self) -> list[UsagePoint]:
         """Fetch usage points and select running tariffs, preferring TAF 7."""
@@ -622,47 +775,7 @@ class ConexaClient:
         params: dict[str, Any] = {"usage-point-id": usage_point_id}
         if database is not None:
             params["database"] = _coerce_database(database).value
-        data = self._post_json("usage-point-info", params)
-        info = _expect_mapping(data, "usage-point-info", "usage-point-info")
-        raw_databases = _expect_list(info, "databases", "usage-point-info.databases")
-        raw_emts = _expect_list(info, "emts", "usage-point-info.emts")
-        return UsagePointInfo(
-            usage_point_id=_text(info, "usage-point-id"),
-            usage_point_name=_text(info, "usage-point-name"),
-            taf_profile=_text(info, "taf-profile"),
-            transparency_bit=_text(info, "transparency-bit"),
-            emts=[str(item) for item in raw_emts],
-            databases=list(_expect_dict_items(raw_databases, "usage-point-info.databases")),
-        )
-
-    @staticmethod
-    def _validate_log_parameters(
-        fromtime: str | datetime | None,
-        totime: str | datetime | None,
-        fromindex: int | None,
-        count: int | None,
-    ) -> None:
-        if count is not None and (
-            isinstance(count, bool) or not isinstance(count, int) or count < 1
-        ):
-            raise ValueError("count must be a positive integer")
-        if fromindex is not None and (
-            isinstance(fromindex, bool) or not isinstance(fromindex, int) or fromindex < 0
-        ):
-            raise ValueError("fromindex must be a non-negative integer")
-
-        combination = (
-            fromtime is not None,
-            totime is not None,
-            fromindex is not None,
-            count is not None,
-        )
-        if combination not in _ALLOWED_LOG_PARAMETERS:
-            raise ValueError(
-                "Invalid combination of log parameters. Allowed are: none, fromtime, "
-                "totime, fromtime+totime, fromindex, count, fromindex+count, "
-                "fromtime+count and fromtime+totime+count"
-            )
+        return _parse_usage_point_info(self._post_json("usage-point-info", params))
 
     def get_log(
         self,
@@ -677,38 +790,9 @@ class ConexaClient:
         ``count`` is capped at the protocol maximum of 1500 entries.
         """
 
-        self._validate_log_parameters(fromtime, totime, fromindex, count)
-        params: dict[str, Any] = {}
-        if fromtime is not None:
-            params["fromtime"] = _iso_z(_parse_iso_time(fromtime, "fromtime"))
-        if totime is not None:
-            params["totime"] = _iso_z(_parse_iso_time(totime, "totime"))
-        if fromindex is not None:
-            params["fromindex"] = fromindex
-        if count is not None:
-            params["count"] = min(count, MAX_LOG_COUNT)
-
+        params = _build_log_parameters(fromtime, totime, fromindex, count)
         logger.info("Fetching logbook entries")
-        data = self._post_json("log", params)
-        root = _expect_mapping(data, "log", "log")
-        raw_entries = _expect_list(root, "entries", "log.entries")
-        return [
-            LogEntry(
-                index=_text(entry, "index"),
-                record_number=_text(entry, "record-number"),
-                event_id=_text(entry, "event-id"),
-                event_sub_id=_text(entry, "event-sub-id"),
-                level=_text(entry, "level"),
-                outcome=_text(entry, "outcome"),
-                vendor_id=_text(entry, "vendor-id"),
-                subject_identity=_text(entry, "subject-identity"),
-                user_identity=_text(entry, "user-identity"),
-                time=_text(entry, "time"),
-                message=_text(entry, "message"),
-                version=_text(entry, "version"),
-            )
-            for entry in _expect_dict_items(raw_entries, "log.entries")
-        ]
+        return _parse_log_entries(self._post_json("log", params))
 
     def get_readings(
         self,
@@ -726,64 +810,16 @@ class ConexaClient:
         client. The protocol maximum of 31 days per request is enforced locally.
         """
 
-        if not isinstance(last_reading, bool):
-            raise TypeError("last_reading must be a bool")
-        db_type = _coerce_database(database)
-        params: dict[str, Any] = {
-            "usage-point-id": usage_point_id,
-            "database": db_type.value,
-            "last-reading": last_reading,
-        }
-
-        if channels is not None:
-            if isinstance(channels, str):
-                raise TypeError("channels must be a sequence of OBIS codes, not a string")
-            channel_list = list(channels)
-            if channel_list:
-                for channel in channel_list:
-                    if not isinstance(channel, str) or not channel.strip():
-                        raise ValueError("every channel must be a non-empty OBIS string")
-                # The gateway expects the key 'obis'; 'channel' is ignored.
-                params["channels"] = [{"obis": channel.strip()} for channel in channel_list]
-
-        if not last_reading:
-            if fromtime is None and totime is None:
-                end = _utcnow()
-                start = end - DEFAULT_READING_LOOKBACK
-            elif fromtime is None or totime is None:
-                raise ValueError("fromtime and totime must be supplied together")
-            else:
-                start = _parse_iso_time(fromtime, "fromtime")
-                end = _parse_iso_time(totime, "totime")
-            if start >= end:
-                raise ValueError("fromtime must be earlier than totime")
-            if end - start > MAX_READING_RANGE:
-                raise ValueError("The requested reading range exceeds 31 days")
-            params["fromtime"] = _iso_z(start)
-            params["totime"] = _iso_z(end)
-
+        params = _build_readings_parameters(
+            usage_point_id,
+            database,
+            channels,
+            last_reading,
+            fromtime,
+            totime,
+        )
         logger.info("Fetching readings for usage point %s", usage_point_id)
-        data = self._post_json("readings", params)
-        root = _expect_mapping(data, "readings", "readings")
-        raw_channels = _expect_list(root, "channels", "readings.channels")
-        result: list[ChannelReadings] = []
-        for raw_channel in _expect_dict_items(raw_channels, "readings.channels"):
-            raw_readings = _expect_list(raw_channel, "readings", "readings.channels[].readings")
-            readings = [
-                Reading(
-                    capture_time=_text(reading, "capture-time"),
-                    target_time=_text(reading, "target-time"),
-                    value=_text(reading, "value"),
-                    cosem_status=_text(reading, "cosem-status"),
-                    meter_status=_text(reading, "meter-status"),
-                    smgw_status=_text(reading, "smgw-status"),
-                    owner_number=_text(reading, "owner-number"),
-                    signature=reading.get("signature"),
-                )
-                for reading in _expect_dict_items(raw_readings, "readings.channels[].readings")
-            ]
-            result.append(ChannelReadings(obis=_text(raw_channel, "obis"), readings=readings))
-        return result
+        return _parse_channel_readings(self._post_json("readings", params))
 
     def trigger_self_test(self) -> bool:
         """Trigger the gateway self-test (``self-test``)."""
@@ -850,7 +886,7 @@ def _load_env_file(load_env_file: bool) -> None:
         load_dotenv(dotenv_path=Path.cwd() / ".env")
 
 
-def _client_from_env(suffix: str = "") -> ConexaClient:
+def _client_kwargs_from_env(suffix: str = "") -> dict[str, Any]:
     ip_address = os.getenv("CONEXA_IP_ADDRESS")
     if not ip_address:
         raise ValueError("Environment variable CONEXA_IP_ADDRESS is not set")
@@ -868,18 +904,22 @@ def _client_from_env(suffix: str = "") -> ConexaClient:
         raise ValueError(f"CONEXA_TIMEOUT is not a number: {timeout_raw!r}") from exc
 
     cert_file = os.getenv("CONEXA_CERT_FILE") or None
-    return ConexaClient(
-        ip_address=ip_address,
-        port=port,
-        username=os.getenv(f"CONEXA_USERNAME{suffix}"),
-        password=os.getenv(f"CONEXA_PASSWORD{suffix}"),
-        cert_file=cert_file,
-        verify_ssl=_env_bool("CONEXA_VERIFY_SSL", True),
-        timeout=timeout,
-        scheme=os.getenv("CONEXA_SCHEME", "https"),
-        api_path=os.getenv("CONEXA_API_PATH", DEFAULT_API_PATH),
-        server_hostname=os.getenv("CONEXA_SERVER_HOSTNAME") or None,
-    )
+    return {
+        "ip_address": ip_address,
+        "port": port,
+        "username": os.getenv(f"CONEXA_USERNAME{suffix}"),
+        "password": os.getenv(f"CONEXA_PASSWORD{suffix}"),
+        "cert_file": cert_file,
+        "verify_ssl": _env_bool("CONEXA_VERIFY_SSL", True),
+        "timeout": timeout,
+        "scheme": os.getenv("CONEXA_SCHEME", "https"),
+        "api_path": os.getenv("CONEXA_API_PATH", DEFAULT_API_PATH),
+        "server_hostname": os.getenv("CONEXA_SERVER_HOSTNAME") or None,
+    }
+
+
+def _client_from_env(suffix: str = "") -> ConexaClient:
+    return ConexaClient(**_client_kwargs_from_env(suffix))
 
 
 def _numbered_credential_indices() -> list[int]:

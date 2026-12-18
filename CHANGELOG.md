@@ -23,6 +23,9 @@ und dem EnergyManager-C#-Client zusammen.
   Verbindung über eine IP-Adresse
 - `create_clients_from_env()` und nummerierte Zugangsdatenpaare
   (`CONEXA_USERNAME1`/`CONEXA_PASSWORD1`, ...), z. B. für getrennte Bezugs-/Einspeisungskonten
+- Optionaler `AsyncConexaClient` auf Basis von `httpx.AsyncClient` (Extra `[httpx]`) mit
+  eigenem `ThebenHttpxDigestAuth`-MD5-Workaround, `create_async_clients_from_env()` und
+  gemeinsamer Parser-/Validierungslogik mit dem synchronen Client
 - Umfangreiche Offline-Test-Suite inkl. lokaler HTTP-, Redirect-, Digest- und
   TLS-/TOFU-Testserver
 

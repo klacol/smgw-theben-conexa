@@ -1,5 +1,7 @@
 """Python client for Theben CONEXA 3.0 Smart Meter Gateways."""
 
+from typing import Any
+
 from ._version import __version__
 from .auth import ThebenDigestAuth
 from .client import ConexaClient, create_client_from_env, create_clients_from_env
@@ -57,3 +59,17 @@ __all__ = [
     "select_active_usage_points",
     "select_preferred_usage_points",
 ]
+
+_ASYNC_EXPORTS = {
+    "AsyncConexaClient",
+    "ThebenHttpxDigestAuth",
+    "create_async_clients_from_env",
+}
+
+
+def __getattr__(name: str) -> Any:
+    if name in _ASYNC_EXPORTS:
+        from . import async_client
+
+        return getattr(async_client, name)
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

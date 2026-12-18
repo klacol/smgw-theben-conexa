@@ -22,6 +22,7 @@ Home-Assistant-Integration nutzbar.
 - Korrektes `channels`-Format (`{"obis": "..."}`), UTC-normalisierte Zeitstempel,
   24-Stunden-Default für Readings und lokale Prüfung des 31-Tage-Limits
 - `python-dotenv`-Unterstützung für `CONEXA_*`-Variablen
+- Optionaler **Async-Client auf Basis von httpx** für asyncio und Home-Assistant-Anwendungen
 - Python 3.11+ und `py.typed`
 
 ## Installation
@@ -36,6 +37,14 @@ Oder mit pip:
 
 ```bash
 pip install smgw-theben-conexa
+```
+
+Für den asynchronen httpx-Client (optional):
+
+```bash
+uv add "smgw-theben-conexa[httpx]"
+# oder
+pip install "smgw-theben-conexa[httpx]"
 ```
 
 ## Schnellstart
@@ -119,6 +128,44 @@ print(client.certificate_fingerprint())
 des neuen Fingerprints mit `client.download_certificate(force=True)` ersetzen. Für lokale
 Tests kann `verify_ssl=False` gesetzt werden – das ist unsicher und erzeugt eine Warnung.
 Ein Modul-Import unterdrückt die `InsecureRequestWarning` nicht mehr global.
+
+## Async mit httpx
+
+Für Home Assistant und andere asyncio-Anwendungen gibt es einen optionalen Async-Client mit
+demselben API-Umfang. Er verwendet `httpx.AsyncClient` und erzwingt über
+`ThebenHttpxDigestAuth` ebenfalls MD5 – unabhängig davon, welche Digest-Challenge das
+Gateway zuerst anbietet.
+
+```python
+import asyncio
+
+from smgw_theben_conexa import AsyncConexaClient
+
+
+async def main() -> None:
+    async with AsyncConexaClient(
+        ip_address="192.0.2.10",
+        server_hostname="ethe0300186023.sm",
+        username="ihr-benutzername",
+        password="ihr-passwort",
+    ) as client:
+        await client.connect()
+        points = await client.get_preferred_usage_points()
+        readings = await client.get_readings(
+            points[0].usage_point_id, "origin", last_reading=True
+        )
+        print(readings[0].readings[0].value)
+
+
+asyncio.run(main())
+```
+
+`await`-Methoden: `connect`, `get_gateway_info`, `get_user_info`,
+`get_active_usage_points`, `get_preferred_usage_points`, `get_meter_ids`,
+`get_usage_point_info`, `get_log`, `get_readings`, `trigger_self_test` und `aclose`.
+`create_async_clients_from_env()` erstellt analog zu `create_clients_from_env()` einen
+Async-Client je Zugangsdatenpaar. Auch `async with` beendet den Client ordnungsgemäß;
+`close()` ist bewusst async und heißt `aclose()`.
 
 ## Konfiguration über Umgebungsvariablen
 

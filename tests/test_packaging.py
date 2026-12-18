@@ -32,6 +32,15 @@ def test_runtime_dependencies_are_declared_in_metadata() -> None:
     assert not any("pytest" in item for item in lowered)
 
 
+def test_httpx_is_an_optional_extra() -> None:
+    metadata = importlib.metadata.metadata("smgw-theben-conexa")
+    extras = metadata.get_all("Provides-Extra") or []
+    requirements = importlib.metadata.requires("smgw-theben-conexa") or []
+
+    assert "httpx" in extras
+    assert any("httpx" in item and 'extra == "httpx"' in item for item in requirements)
+
+
 def test_pyproject_uses_uv_compatible_layout() -> None:
     project = _pyproject()["project"]
 
