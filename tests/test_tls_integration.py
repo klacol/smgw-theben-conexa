@@ -164,6 +164,29 @@ def test_dns_only_certificate_auto_infers_unique_server_hostname(tmp_path: Path)
         assert client.get_gateway_info().smgw_id == "ETHE-TEST-0001"
 
 
+def test_first_connect_with_empty_tofu_directory_and_ip_only(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("SMGW_THEBEN_CONEXA_STATE_DIR", str(tmp_path / "tofu"))
+    with (
+        _https_server_with_dns_only_certificate() as server,
+        ConexaClient(
+            "127.0.0.1",
+            port=server.port,
+            timeout=5,
+        ) as client,
+    ):
+        assert client.cert_file is not None
+        assert client.cert_file.parent == tmp_path / "tofu"
+        assert not client.cert_file.exists()
+        assert client.server_hostname is None
+
+        assert client.connect(check_ping=False) is True
+        assert client.cert_file.exists()
+        assert client.server_hostname == "localhost"
+        assert client.get_gateway_info().smgw_id == "ETHE-TEST-0001"
+
+
 def test_multiple_dns_sans_require_explicit_server_hostname(tmp_path: Path) -> None:
     pin = tmp_path / "gateway-pin.pem"
     with (

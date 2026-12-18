@@ -115,6 +115,9 @@ client = ConexaClient(
 `server_hostname` wird als SNI gesendet und für die Hostnamenprüfung des Zertifikats
 verwendet. Eine DNS-Auflösung des SAN-Namens ist dafür nicht nötig – und im Heimnetz häufig
 auch nicht vorhanden. Der Name stammt aus dem gepinnten Zertifikat, nicht aus PTR-/A-Records.
+Das gilt auch für den allerersten Kontakt mit leerem TOFU-Verzeichnis: Die Bibliothek lädt
+das Zertifikat zunächst per IP, liest daraus den SAN und verwendet ihn für die eigentliche
+API-Verbindung.
 
 ### Zertifikat und TOFU
 

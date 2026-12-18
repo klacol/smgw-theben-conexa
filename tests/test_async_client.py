@@ -174,6 +174,24 @@ def test_async_httpx_dns_only_certificate_auto_infers_server_hostname(
     asyncio.run(scenario())
 
 
+def test_async_first_connect_with_empty_tofu_directory_and_ip_only(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("SMGW_THEBEN_CONEXA_STATE_DIR", str(tmp_path / "tofu"))
+
+    async def scenario() -> None:
+        with GatewayServer(tls_responder, tls_cert=DNS_ONLY_CERT, tls_key=DNS_ONLY_KEY) as server:
+            async with AsyncConexaClient("127.0.0.1", port=server.port, timeout=5) as client:
+                assert client.cert_file is not None
+                assert not client.cert_file.exists()
+                assert await client.connect(check_ping=False) is True
+                assert client.cert_file.exists()
+                assert client.server_hostname == "localhost"
+                assert (await client.get_gateway_info()).smgw_id == "ETHE-TEST-0001"
+
+    asyncio.run(scenario())
+
+
 def test_async_httpx_multiple_san_requires_explicit_server_hostname(
     tmp_path: Path,
 ) -> None:

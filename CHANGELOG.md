@@ -23,6 +23,8 @@ und dem EnergyManager-C#-Client zusammen.
   Verbindung über eine IP-Adresse
 - Automatische Ableitung des TLS-Server-Namens aus dem Zertifikat bei IP-Verbindungen mit
   genau einem DNS-SAN; expliziter Override bleibt verfügbar
+- Erstkontakt mit leerem TOFU-Verzeichnis funktioniert nur mit der IP: Zertifikat laden,
+  SAN bestimmen, danach Snapshot/API-Aufruf gegen den SAN validieren
 - `create_clients_from_env()` und nummerierte Zugangsdatenpaare
   (`CONEXA_USERNAME1`/`CONEXA_PASSWORD1`, ...), z. B. für getrennte Bezugs-/Einspeisungskonten
 - Optionaler `AsyncConexaClient` auf Basis von `httpx.AsyncClient` (Extra `[httpx]`) mit
