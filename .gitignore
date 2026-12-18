@@ -1,2 +1,23 @@
 .env
 *.pem
+*.log
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+pytest-of-*/
+.coverage
+htmlcov/
+.ruff_cache/
+
+# Packaging / build
+build/
+dist/
+*.egg-info/
+
+# Editor / OS
+.idea/
+.vscode/
+.DS_Store

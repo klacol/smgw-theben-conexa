@@ -1,0 +1,852 @@
+"""Client for the Theben CONEXA 3.0 Smart Meter Gateway (IF_GW_CON)."""
+
+from __future__ import annotations
+
+import hashlib
+import logging
+import os
+import platform
+import re
+import socket
+import ssl
+import subprocess
+import sys
+from collections.abc import Mapping, Sequence
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from typing import Any
+
+import requests
+
+from ._transport import TLSAdapter, build_ssl_context
+from ._version import __version__
+from .auth import ThebenDigestAuth
+from .exceptions import (
+    ConexaAPIError,
+    ConexaAuthenticationError,
+    ConexaNetworkError,
+    ConexaProtocolError,
+)
+from .models import (
+    BillingPeriod,
+    ChannelReadings,
+    DatabaseType,
+    FirmwareInfo,
+    LogEntry,
+    Meter,
+    Reading,
+    SmgwInfo,
+    UsagePoint,
+    UsagePointInfo,
+    select_active_usage_points,
+)
+
+logger = logging.getLogger(__name__)
+
+DEFAULT_PORT = 443
+DEFAULT_TIMEOUT = 30.0
+DEFAULT_API_PATH = "/smgw/m2m/"
+MAX_READING_RANGE = timedelta(days=31)
+DEFAULT_READING_LOOKBACK = timedelta(hours=24)
+MAX_LOG_COUNT = 1500
+
+_ALLOWED_LOG_PARAMETERS = {
+    (False, False, False, False),
+    (True, False, False, False),
+    (False, True, False, False),
+    (True, True, False, False),
+    (False, False, True, False),
+    (False, False, False, True),
+    (False, False, True, True),
+    (True, False, False, True),
+    (True, True, False, True),
+}
+
+_STATUS_MESSAGES = {
+    400: "Invalid request parameters",
+    401: "Authentication failed",
+    403: "Access denied",
+    404: "Resource not found",
+    405: "HTTP method not allowed",
+    500: "Internal gateway error",
+}
+
+
+def _utcnow() -> datetime:
+    """Separate helper to make the default reading window testable."""
+
+    return datetime.now(UTC)
+
+
+def _default_state_dir() -> Path:
+    """Return the per-user directory used for the pinned gateway certificate."""
+
+    override = os.getenv("SMGW_THEBEN_CONEXA_STATE_DIR")
+    if override:
+        return Path(override).expanduser()
+
+    if os.name == "nt":
+        base = os.getenv("LOCALAPPDATA") or str(Path.home() / "AppData" / "Local")
+    elif sys.platform == "darwin":
+        base = str(Path.home() / "Library" / "Application Support")
+    else:
+        base = os.getenv("XDG_STATE_HOME") or str(Path.home() / ".local" / "state")
+    return Path(base) / "smgw-theben-conexa"
+
+
+def _safe_filename_part(value: str) -> str:
+    return re.sub(r"[^A-Za-z0-9._-]", "_", value)
+
+
+def _host_for_url(host: str) -> str:
+    if ":" in host and not host.startswith("["):
+        return f"[{host}]"
+    return host
+
+
+def _text(value: Mapping[str, Any], key: str, default: str = "") -> str:
+    item = value.get(key, default)
+    if item is None:
+        return default
+    return item if isinstance(item, str) else str(item)
+
+
+def _expect_mapping(parent: Mapping[str, Any], key: str, context: str) -> Mapping[str, Any]:
+    value = parent.get(key)
+    if not isinstance(value, Mapping):
+        raise ConexaProtocolError(f"Gateway response is missing object '{context}'")
+    return value
+
+
+def _expect_list(
+    parent: Mapping[str, Any], key: str, context: str, *, required: bool = True
+) -> list[Any]:
+    if key not in parent:
+        if required:
+            raise ConexaProtocolError(f"Gateway response is missing list '{context}'")
+        return []
+    value = parent[key]
+    if value is None:
+        if required:
+            raise ConexaProtocolError(f"Gateway response field '{context}' is null")
+        return []
+    if not isinstance(value, list):
+        raise ConexaProtocolError(f"Gateway response field '{context}' is not a list")
+    return value
+
+
+def _expect_dict_items(items: list[Any], context: str) -> list[Mapping[str, Any]]:
+    for index, item in enumerate(items):
+        if not isinstance(item, Mapping):
+            raise ConexaProtocolError(
+                f"Gateway response item '{context}[{index}]' is not an object"
+            )
+    return items
+
+
+def _parse_iso_time(value: str | datetime, name: str) -> datetime:
+    """Parse an ISO-8601 value and return an aware UTC datetime."""
+
+    if isinstance(value, datetime):
+        moment = value
+    elif isinstance(value, str):
+        try:
+            moment = datetime.fromisoformat(value)
+        except ValueError as exc:
+            raise ValueError(f"{name} is not a valid ISO-8601 date/time: {value!r}") from exc
+    else:
+        raise TypeError(f"{name} must be an ISO-8601 string or datetime")
+
+    if moment.tzinfo is None:
+        moment = moment.replace(tzinfo=UTC)
+    return moment.astimezone(UTC)
+
+
+def _iso_z(moment: datetime) -> str:
+    return moment.astimezone(UTC).isoformat().replace("+00:00", "Z")
+
+
+def _env_bool(name: str, default: bool) -> bool:
+    raw = os.getenv(name)
+    if raw is None:
+        return default
+    value = raw.strip().lower()
+    if value in {"1", "true", "yes", "on"}:
+        return True
+    if value in {"0", "false", "no", "off"}:
+        return False
+    raise ValueError(f"{name} must be a boolean value (true/false/1/0)")
+
+
+def _response_excerpt(response: Any, limit: int = 500) -> str:
+    text = getattr(response, "text", "")
+    if not isinstance(text, str):
+        text = str(text)
+    return re.sub(r"\s+", " ", text).strip()[:limit]
+
+
+class ConexaClient:
+    """Client for a Theben CONEXA 3.0 Smart Meter Gateway.
+
+    The client speaks HTTPS by default. Pass ``scheme="http"`` only if a
+    proxy explicitly terminates TLS and you accept an unencrypted local link.
+    """
+
+    def __init__(
+        self,
+        ip_address: str,
+        port: int = DEFAULT_PORT,
+        username: str | None = None,
+        password: str | None = None,
+        cert_file: str | os.PathLike[str] | None = None,
+        verify_ssl: bool = True,
+        timeout: float = DEFAULT_TIMEOUT,
+        *,
+        scheme: str = "https",
+        api_path: str = DEFAULT_API_PATH,
+    ) -> None:
+        """
+        Create a client.
+
+        Args:
+            ip_address: Gateway IP address or the DNS name from the certificate SAN.
+                For TLS verification the value must match the certificate.
+            port: Gateway port (default 443).
+            username: Digest username; password must be supplied together with it.
+            password: Digest password.
+            cert_file: Path to the pinned PEM certificate. If omitted, a per-user
+                state directory is used.
+            verify_ssl: Verify the pinned gateway certificate and its hostname.
+            timeout: Timeout in seconds for network operations.
+            scheme: ``"https"`` (default) or explicitly ``"http"``.
+            api_path: API path. Defaults to ``/smgw/m2m/``; redirects are followed.
+                If a gateway does not redirect reliably, pass the direct path,
+                e.g. ``/smgw/m2m/<userid>.sm/json``.
+        """
+
+        if not isinstance(ip_address, str) or not ip_address.strip():
+            raise ValueError("ip_address must be a non-empty host name or IP address")
+        if isinstance(port, bool) or not isinstance(port, int) or not 1 <= port <= 65535:
+            raise ValueError("port must be an integer between 1 and 65535")
+        if bool(username) != bool(password):
+            raise ValueError("username and password must be provided together")
+        if isinstance(timeout, bool) or timeout <= 0:
+            raise ValueError("timeout must be greater than zero")
+
+        normalized_scheme = scheme.strip().lower()
+        if normalized_scheme not in {"https", "http"}:
+            raise ValueError("scheme must be 'https' or 'http'")
+        if not isinstance(api_path, str) or not api_path.startswith("/"):
+            raise ValueError("api_path must start with '/'")
+
+        self.ip_address = ip_address.strip()
+        self.port = port
+        self.username = username
+        self.password = password
+        self.timeout = float(timeout)
+        self.verify_ssl = bool(verify_ssl)
+        self.scheme = normalized_scheme
+        self.protocol = normalized_scheme  # backwards-compatible attribute
+        self.api_path = api_path
+        self.base_url = f"{self.scheme}://{_host_for_url(self.ip_address)}:{self.port}"
+
+        if self.scheme == "http" and self.verify_ssl:
+            logger.warning("Plain HTTP is configured; TLS verification has no effect")
+
+        if cert_file is not None:
+            self.cert_file: Path | None = Path(cert_file)
+        elif self.scheme == "https":
+            filename = f"{_safe_filename_part(self.ip_address)}_public_cert.pem"
+            self.cert_file = _default_state_dir() / filename
+        else:
+            self.cert_file = None
+
+        self.session = requests.Session()
+        self.session.headers.update(
+            {
+                "Accept": "application/json",
+                "User-Agent": f"smgw-theben-conexa/{__version__}",
+            }
+        )
+        self.session.max_redirects = 5
+        if username is not None and password is not None:
+            self.session.auth = ThebenDigestAuth(username, password)
+
+        if self.scheme == "https":
+            self.session.mount("https://", TLSAdapter(build_ssl_context(self.verify_ssl)))
+
+        self.user_id: str | None = None
+        self.is_connected = False
+        self.gateway_info: SmgwInfo | None = None
+        self._session_prepared = False
+
+        logger.info("ConexaClient initialised for %s", self.base_url)
+
+    # ------------------------------------------------------------------
+    # Connection and certificate handling
+    # ------------------------------------------------------------------
+
+    def check_connectivity(self, timeout: float = 3) -> tuple[bool, str]:
+        """Check DNS resolution and whether the gateway answers ICMP echo requests."""
+
+        logger.info("Checking reachability of %s", self.ip_address)
+        try:
+            resolved_ip = socket.gethostbyname(self.ip_address)
+        except socket.gaierror as exc:
+            message = f"DNS resolution failed: {exc}"
+            logger.error(message)
+            return False, message
+
+        logger.info("DNS resolution succeeded: %s -> %s", self.ip_address, resolved_ip)
+        system = platform.system().lower()
+        try:
+            if system == "windows":
+                command = ["ping", "-n", "1", "-w", str(int(timeout * 1000)), resolved_ip]
+            else:
+                command = ["ping", "-c", "1", "-W", str(int(timeout)), resolved_ip]
+            result = subprocess.run(
+                command,
+                capture_output=True,
+                text=True,
+                encoding="cp850" if system == "windows" else "utf-8",
+                errors="ignore",
+                timeout=timeout + 2,
+                check=False,
+            )
+        except Exception as exc:
+            message = f"Ping failed: {exc}"
+            logger.warning(message)
+            return False, message
+
+        if result.returncode == 0:
+            logger.info("Ping succeeded: %s is reachable", resolved_ip)
+            return True, ""
+        message = f"Ping failed (return code {result.returncode})"
+        logger.warning(message)
+        return False, message
+
+    def download_certificate(self, force: bool = False) -> None:
+        """Download the gateway certificate without validation (TOFU pin).
+
+        If a pin already exists it is reused. ``force=True`` replaces the pin
+        after an explicit trust decision, for example after a gateway exchange.
+        """
+
+        if self.scheme != "https" or self.cert_file is None:
+            logger.info("Certificate download skipped because HTTP is configured")
+            return
+
+        if self.cert_file.exists() and not force:
+            logger.info("Using existing pinned certificate %s", self.cert_file)
+            return
+        if force:
+            logger.warning("Replacing pinned gateway certificate %s", self.cert_file)
+
+        context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+        context.check_hostname = False
+        context.verify_mode = ssl.CERT_NONE
+        try:
+            with (
+                socket.create_connection(
+                    (self.ip_address, self.port), timeout=self.timeout
+                ) as raw_socket,
+                context.wrap_socket(raw_socket, server_hostname=self.ip_address) as tls_socket,
+            ):
+                certificate = tls_socket.getpeercert(binary_form=True)
+                if not certificate:
+                    raise ConexaNetworkError("Gateway did not present a TLS certificate")
+                pem = ssl.DER_cert_to_PEM_cert(certificate)
+        except ConexaNetworkError:
+            raise
+        except (OSError, ssl.SSLError) as exc:
+            raise ConexaNetworkError(f"Could not download gateway certificate: {exc}") from exc
+
+        try:
+            self.cert_file.parent.mkdir(parents=True, exist_ok=True)
+            temporary = self.cert_file.with_name(self.cert_file.name + ".tmp")
+            temporary.write_text(pem, encoding="ascii")
+            os.replace(temporary, self.cert_file)
+        except OSError as exc:
+            raise ConexaNetworkError(f"Could not store gateway certificate: {exc}") from exc
+        logger.info("Stored pinned gateway certificate in %s", self.cert_file)
+
+    def certificate_fingerprint(self) -> str | None:
+        """Return the SHA-256 fingerprint of the pinned certificate, if present."""
+
+        if self.cert_file is None or not self.cert_file.exists():
+            return None
+        try:
+            der = ssl.PEM_cert_to_DER_cert(self.cert_file.read_text(encoding="ascii"))
+        except (OSError, ValueError) as exc:
+            raise ConexaProtocolError(f"Could not read pinned certificate: {exc}") from exc
+        return "sha256:" + hashlib.sha256(der).hexdigest()
+
+    def connect(self, check_ping: bool = True, validate: bool = True) -> bool:
+        """Prepare the session and by default verify it with ``smgw-info``.
+
+        Args:
+            check_ping: Perform a best-effort ICMP ping first.
+            validate: Fetch ``smgw-info`` to verify authentication and API access.
+                Set to ``False`` only when a request will happen separately.
+
+        Raises:
+            ConexaClientError: The TLS setup or validation request failed.
+        """
+
+        if check_ping:
+            reachable, error = self.check_connectivity()
+            if not reachable:
+                logger.warning("Reachability check failed: %s; trying anyway", error)
+
+        if self.scheme == "https":
+            self.download_certificate()
+            if self.verify_ssl:
+                self.session.verify = str(self.cert_file)
+                logger.info("TLS verification enabled with %s", self.cert_file)
+            else:
+                self.session.verify = False
+                logger.warning("TLS verification is disabled")
+
+        self._session_prepared = True
+        if validate:
+            try:
+                self.get_gateway_info()
+            except Exception:
+                self._session_prepared = False
+                self.is_connected = False
+                raise
+
+        self.is_connected = True
+        self.user_id = ""  # legacy marker: connect() was successful
+        logger.info("Connection prepared for %s", self.base_url)
+        return True
+
+    # ------------------------------------------------------------------
+    # Request transport
+    # ------------------------------------------------------------------
+
+    def _post_json(self, method: str, params: Mapping[str, Any] | None = None) -> dict[str, Any]:
+        """Send a JSON request to the M2M endpoint and return the decoded object."""
+
+        if not self._session_prepared:
+            raise ConexaAuthenticationError("Not connected; call connect() first")
+
+        url = f"{self.base_url}{self.api_path}"
+        payload: dict[str, Any] = {"method": method}
+        if params:
+            payload.update(params)
+
+        logger.debug("POST %s method=%s", url, method)
+        try:
+            response = self.session.post(url, json=payload, timeout=self.timeout)
+        except requests.exceptions.SSLError as exc:
+            pinned = self.cert_file or "<none>"
+            raise ConexaNetworkError(
+                "TLS verification failed. If the gateway certificate changed, verify the "
+                f"new fingerprint before replacing the pinned certificate ({pinned}): {exc}"
+            ) from exc
+        except requests.exceptions.Timeout as exc:
+            raise ConexaNetworkError(
+                f"Timeout after {self.timeout:g} s while calling {method}"
+            ) from exc
+        except requests.exceptions.RequestException as exc:
+            raise ConexaNetworkError(f"Network error while calling {method}: {exc}") from exc
+
+        status = response.status_code
+        if status == 401:
+            excerpt = _response_excerpt(response)
+            message = f"Authentication failed (HTTP 401) for {method}"
+            if excerpt:
+                message += f": {excerpt}"
+            raise ConexaAuthenticationError(message, status_code=401, response_body=excerpt)
+        if status != 200:
+            excerpt = _response_excerpt(response)
+            hint = _STATUS_MESSAGES.get(status, f"Unexpected HTTP status {status}")
+            message = f"{hint} (HTTP {status}) for {method}"
+            if excerpt:
+                message += f": {excerpt}"
+            raise ConexaAPIError(message, status_code=status, response_body=excerpt)
+
+        try:
+            data = response.json()
+        except ValueError as exc:
+            raise ConexaProtocolError(
+                f"Gateway response for {method} is not valid JSON: {exc}"
+            ) from exc
+        if not isinstance(data, dict):
+            raise ConexaProtocolError(f"Gateway response for {method} is not a JSON object")
+        return data
+
+    # ------------------------------------------------------------------
+    # API methods
+    # ------------------------------------------------------------------
+
+    def get_gateway_info(self) -> SmgwInfo:
+        """Fetch gateway information (``smgw-info``)."""
+
+        logger.info("Fetching gateway information")
+        data = self._post_json("smgw-info")
+        info = _expect_mapping(data, "smgw-info", "smgw-info")
+        firmware = _expect_mapping(info, "firmware-info", "smgw-info.firmware-info")
+        certificates = info.get("certificates", {})
+        if certificates is None:
+            certificates = {}
+        if not isinstance(certificates, dict):
+            raise ConexaProtocolError(
+                "Gateway response field 'smgw-info.certificates' is not an object"
+            )
+
+        result = SmgwInfo(
+            smgw_id=_text(info, "smgw-id"),
+            smgw_state=_text(info, "smgw-state"),
+            smgw_time=_text(info, "smgw-time"),
+            firmware_info=FirmwareInfo(
+                component=_text(firmware, "component"),
+                version=_text(firmware, "version"),
+                hash=_text(firmware, "hash"),
+            ),
+            certificates=certificates,
+            version=_text(data, "version"),
+            elapsed_time=_text(data, "elapsed-time"),
+        )
+        self.gateway_info = result
+        return result
+
+    def get_user_info(self) -> list[UsagePoint]:
+        """Fetch all tariff usage points (``user-info``)."""
+
+        logger.info("Fetching tariff usage points")
+        data = self._post_json("user-info")
+        root = _expect_mapping(data, "user-info", "user-info")
+        raw_points = _expect_list(root, "usage-points", "user-info.usage-points")
+        points: list[UsagePoint] = []
+        for raw_point in _expect_dict_items(raw_points, "user-info.usage-points"):
+            billing_key = "billing-Periods"
+            raw_periods = raw_point.get(billing_key)
+            if raw_periods is None:
+                raw_periods = raw_point.get("billing-periods", [])
+            if raw_periods is None:
+                raw_periods = []
+            if not isinstance(raw_periods, list):
+                raise ConexaProtocolError(
+                    "Gateway response field 'usage-points[].billing-Periods' is not a list"
+                )
+            raw_meters = raw_point.get("meter", [])
+            if raw_meters is None:
+                raw_meters = []
+            if not isinstance(raw_meters, list):
+                raise ConexaProtocolError(
+                    "Gateway response field 'usage-points[].meter' is not a list"
+                )
+
+            periods = [
+                BillingPeriod(
+                    start_time=_text(period, "start-time"),
+                    end_time=_text(period, "end-time"),
+                )
+                for period in _expect_dict_items(raw_periods, "usage-points[].billing-Periods")
+            ]
+            meters = [
+                Meter(meter_id=_text(meter, "meter-id"))
+                for meter in _expect_dict_items(raw_meters, "usage-points[].meter")
+            ]
+            points.append(
+                UsagePoint(
+                    usage_point_id=_text(raw_point, "usage-point-id"),
+                    usage_point_name=_text(raw_point, "usage-point-name"),
+                    metering_point_id=_text(raw_point, "metering-point-id"),
+                    taf_number=_text(raw_point, "taf-number"),
+                    taf_state=_text(raw_point, "taf-state"),
+                    start_time=_text(raw_point, "start-time"),
+                    end_time=_text(raw_point, "end-time"),
+                    capture_time=_text(raw_point, "capture-time"),
+                    delivery_id=_text(raw_point, "delivery-id"),
+                    on_demand_profile_configured=_text(raw_point, "on-demand-profile-configured"),
+                    billing_periods=periods,
+                    meter=meters,
+                )
+            )
+        return points
+
+    def get_active_usage_points(self) -> list[UsagePoint]:
+        """Fetch usage points and select running tariffs, preferring TAF 7."""
+
+        return select_active_usage_points(self.get_user_info())
+
+    def get_usage_point_info(
+        self,
+        usage_point_id: str,
+        database: DatabaseType | str | None = None,
+    ) -> UsagePointInfo:
+        """Fetch details and channel definitions of one usage point."""
+
+        logger.info("Fetching details for usage point %s", usage_point_id)
+        params: dict[str, Any] = {"usage-point-id": usage_point_id}
+        if database is not None:
+            params["database"] = _coerce_database(database).value
+        data = self._post_json("usage-point-info", params)
+        info = _expect_mapping(data, "usage-point-info", "usage-point-info")
+        raw_databases = _expect_list(info, "databases", "usage-point-info.databases")
+        raw_emts = _expect_list(info, "emts", "usage-point-info.emts")
+        return UsagePointInfo(
+            usage_point_id=_text(info, "usage-point-id"),
+            usage_point_name=_text(info, "usage-point-name"),
+            taf_profile=_text(info, "taf-profile"),
+            transparency_bit=_text(info, "transparency-bit"),
+            emts=[str(item) for item in raw_emts],
+            databases=list(_expect_dict_items(raw_databases, "usage-point-info.databases")),
+        )
+
+    @staticmethod
+    def _validate_log_parameters(
+        fromtime: str | datetime | None,
+        totime: str | datetime | None,
+        fromindex: int | None,
+        count: int | None,
+    ) -> None:
+        if count is not None and (
+            isinstance(count, bool) or not isinstance(count, int) or count < 1
+        ):
+            raise ValueError("count must be a positive integer")
+        if fromindex is not None and (
+            isinstance(fromindex, bool) or not isinstance(fromindex, int) or fromindex < 0
+        ):
+            raise ValueError("fromindex must be a non-negative integer")
+
+        combination = (
+            fromtime is not None,
+            totime is not None,
+            fromindex is not None,
+            count is not None,
+        )
+        if combination not in _ALLOWED_LOG_PARAMETERS:
+            raise ValueError(
+                "Invalid combination of log parameters. Allowed are: none, fromtime, "
+                "totime, fromtime+totime, fromindex, count, fromindex+count, "
+                "fromtime+count and fromtime+totime+count"
+            )
+
+    def get_log(
+        self,
+        fromtime: str | datetime | None = None,
+        totime: str | datetime | None = None,
+        fromindex: int | None = None,
+        count: int | None = None,
+    ) -> list[LogEntry]:
+        """Fetch logbook entries (``log``).
+
+        Only the parameter combinations permitted by IF_GW_CON A-2.5 are accepted.
+        ``count`` is capped at the protocol maximum of 1500 entries.
+        """
+
+        self._validate_log_parameters(fromtime, totime, fromindex, count)
+        params: dict[str, Any] = {}
+        if fromtime is not None:
+            params["fromtime"] = _iso_z(_parse_iso_time(fromtime, "fromtime"))
+        if totime is not None:
+            params["totime"] = _iso_z(_parse_iso_time(totime, "totime"))
+        if fromindex is not None:
+            params["fromindex"] = fromindex
+        if count is not None:
+            params["count"] = min(count, MAX_LOG_COUNT)
+
+        logger.info("Fetching logbook entries")
+        data = self._post_json("log", params)
+        root = _expect_mapping(data, "log", "log")
+        raw_entries = _expect_list(root, "entries", "log.entries")
+        return [
+            LogEntry(
+                index=_text(entry, "index"),
+                record_number=_text(entry, "record-number"),
+                event_id=_text(entry, "event-id"),
+                event_sub_id=_text(entry, "event-sub-id"),
+                level=_text(entry, "level"),
+                outcome=_text(entry, "outcome"),
+                vendor_id=_text(entry, "vendor-id"),
+                subject_identity=_text(entry, "subject-identity"),
+                user_identity=_text(entry, "user-identity"),
+                time=_text(entry, "time"),
+                message=_text(entry, "message"),
+                version=_text(entry, "version"),
+            )
+            for entry in _expect_dict_items(raw_entries, "log.entries")
+        ]
+
+    def get_readings(
+        self,
+        usage_point_id: str,
+        database: DatabaseType | str,
+        channels: Sequence[str] | None = None,
+        last_reading: bool = False,
+        fromtime: str | datetime | None = None,
+        totime: str | datetime | None = None,
+    ) -> list[ChannelReadings]:
+        """Fetch measurements (``readings``).
+
+        If ``last_reading`` is false, both times are required. If both are omitted,
+        the last 24 hours are requested, mirroring the field-tested EnergyManager
+        client. The protocol maximum of 31 days per request is enforced locally.
+        """
+
+        if not isinstance(last_reading, bool):
+            raise TypeError("last_reading must be a bool")
+        db_type = _coerce_database(database)
+        params: dict[str, Any] = {
+            "usage-point-id": usage_point_id,
+            "database": db_type.value,
+            "last-reading": last_reading,
+        }
+
+        if channels is not None:
+            if isinstance(channels, str):
+                raise TypeError("channels must be a sequence of OBIS codes, not a string")
+            channel_list = list(channels)
+            if channel_list:
+                for channel in channel_list:
+                    if not isinstance(channel, str) or not channel.strip():
+                        raise ValueError("every channel must be a non-empty OBIS string")
+                # The gateway expects the key 'obis'; 'channel' is ignored.
+                params["channels"] = [{"obis": channel.strip()} for channel in channel_list]
+
+        if not last_reading:
+            if fromtime is None and totime is None:
+                end = _utcnow()
+                start = end - DEFAULT_READING_LOOKBACK
+            elif fromtime is None or totime is None:
+                raise ValueError("fromtime and totime must be supplied together")
+            else:
+                start = _parse_iso_time(fromtime, "fromtime")
+                end = _parse_iso_time(totime, "totime")
+            if start >= end:
+                raise ValueError("fromtime must be earlier than totime")
+            if end - start > MAX_READING_RANGE:
+                raise ValueError("The requested reading range exceeds 31 days")
+            params["fromtime"] = _iso_z(start)
+            params["totime"] = _iso_z(end)
+
+        logger.info("Fetching readings for usage point %s", usage_point_id)
+        data = self._post_json("readings", params)
+        root = _expect_mapping(data, "readings", "readings")
+        raw_channels = _expect_list(root, "channels", "readings.channels")
+        result: list[ChannelReadings] = []
+        for raw_channel in _expect_dict_items(raw_channels, "readings.channels"):
+            raw_readings = _expect_list(raw_channel, "readings", "readings.channels[].readings")
+            readings = [
+                Reading(
+                    capture_time=_text(reading, "capture-time"),
+                    target_time=_text(reading, "target-time"),
+                    value=_text(reading, "value"),
+                    cosem_status=_text(reading, "cosem-status"),
+                    meter_status=_text(reading, "meter-status"),
+                    smgw_status=_text(reading, "smgw-status"),
+                    owner_number=_text(reading, "owner-number"),
+                    signature=reading.get("signature"),
+                )
+                for reading in _expect_dict_items(raw_readings, "readings.channels[].readings")
+            ]
+            result.append(ChannelReadings(obis=_text(raw_channel, "obis"), readings=readings))
+        return result
+
+    def trigger_self_test(self) -> bool:
+        """Trigger the gateway self-test (``self-test``)."""
+
+        logger.info("Triggering gateway self-test")
+        try:
+            self._post_json("self-test")
+        except ConexaAPIError as exc:
+            if exc.status_code == 403:
+                logger.warning(
+                    "Self-test refused: it may only run once every 10 minutes or already be running"
+                )
+            raise
+        logger.info("Self-test triggered successfully")
+        return True
+
+    # ------------------------------------------------------------------
+    # Lifecycle helpers
+    # ------------------------------------------------------------------
+
+    def close(self) -> None:
+        """Close the underlying HTTP session."""
+
+        if self.session is not None:
+            self.session.close()
+            logger.info("Client session closed")
+        self._session_prepared = False
+        self.is_connected = False
+        self.user_id = None
+
+    def __enter__(self) -> ConexaClient:
+        return self
+
+    def __exit__(self, exc_type: Any, exc_val: Any, exc_tb: Any) -> None:
+        self.close()
+
+    def __repr__(self) -> str:
+        return (
+            f"ConexaClient(host={self.ip_address!r}, port={self.port}, "
+            f"scheme={self.scheme!r}, connected={self.is_connected})"
+        )
+
+
+def _coerce_database(database: DatabaseType | str) -> DatabaseType:
+    if isinstance(database, DatabaseType):
+        return database
+    try:
+        return DatabaseType(database)
+    except ValueError as exc:
+        allowed = ", ".join(item.value for item in DatabaseType)
+        raise ValueError(f"Unknown database {database!r}; allowed values: {allowed}") from exc
+
+
+def create_client_from_env(*, load_env_file: bool = True) -> ConexaClient:
+    """Create a client from ``CONEXA_*`` environment variables.
+
+    With ``load_env_file=True`` (default), a ``.env`` file is loaded first using
+    python-dotenv. Supported variables are ``CONEXA_IP_ADDRESS``,
+    ``CONEXA_PORT``, ``CONEXA_USERNAME``, ``CONEXA_PASSWORD``,
+    ``CONEXA_SCHEME``, ``CONEXA_API_PATH``, ``CONEXA_CERT_FILE``,
+    ``CONEXA_VERIFY_SSL`` and ``CONEXA_TIMEOUT``.
+    """
+
+    if load_env_file:
+        try:
+            from dotenv import load_dotenv
+        except ImportError:  # pragma: no cover - dependency is declared
+            logger.debug("python-dotenv is not installed; using process environment only")
+        else:
+            # Load the .env of the caller's working directory, not one that happens
+            # to sit next to this library file. Existing process variables win.
+            load_dotenv(dotenv_path=Path.cwd() / ".env")
+
+    ip_address = os.getenv("CONEXA_IP_ADDRESS")
+    if not ip_address:
+        raise ValueError("Environment variable CONEXA_IP_ADDRESS is not set")
+
+    port_raw = os.getenv("CONEXA_PORT", str(DEFAULT_PORT))
+    try:
+        port = int(port_raw)
+    except ValueError as exc:
+        raise ValueError(f"CONEXA_PORT is not an integer: {port_raw!r}") from exc
+
+    timeout_raw = os.getenv("CONEXA_TIMEOUT", str(DEFAULT_TIMEOUT))
+    try:
+        timeout = float(timeout_raw)
+    except ValueError as exc:
+        raise ValueError(f"CONEXA_TIMEOUT is not a number: {timeout_raw!r}") from exc
+
+    cert_file = os.getenv("CONEXA_CERT_FILE") or None
+    return ConexaClient(
+        ip_address=ip_address,
+        port=port,
+        username=os.getenv("CONEXA_USERNAME"),
+        password=os.getenv("CONEXA_PASSWORD"),
+        cert_file=cert_file,
+        verify_ssl=_env_bool("CONEXA_VERIFY_SSL", True),
+        timeout=timeout,
+        scheme=os.getenv("CONEXA_SCHEME", "https"),
+        api_path=os.getenv("CONEXA_API_PATH", DEFAULT_API_PATH),
+    )
+
+
+__all__ = ["ConexaClient", "create_client_from_env"]

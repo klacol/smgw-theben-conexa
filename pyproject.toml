@@ -1,0 +1,95 @@
+[build-system]
+requires = ["setuptools>=77.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "smgw-theben-conexa"
+version = "2.0.0"
+description = "Standalone Python client for Theben CONEXA 3.0 Smart Meter Gateways (IF_GW_CON)"
+readme = "README.md"
+requires-python = ">=3.11"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Klaus Aengenvoort" }]
+keywords = [
+    "smgw",
+    "smart-meter-gateway",
+    "theben",
+    "conexa",
+    "if_gw_con",
+    "han",
+]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Topic :: Home Automation",
+    "Topic :: System :: Hardware",
+    "Typing :: Typed",
+]
+dependencies = [
+    "requests>=2.32.0",
+    "python-dotenv>=1.0.0",
+]
+
+[project.urls]
+Homepage = "https://github.com/klacol/smgw-theben-conexa"
+Repository = "https://github.com/klacol/smgw-theben-conexa"
+Issues = "https://github.com/klacol/smgw-theben-conexa/issues"
+
+[dependency-groups]
+dev = [
+    "build>=1.2.2",
+    "pytest>=8.3",
+    "pytest-cov>=6.0",
+    "ruff>=0.11",
+    "twine>=6.0",
+]
+
+[tool.setuptools]
+include-package-data = true
+py-modules = ["conexa_client"]
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["smgw_theben_conexa*"]
+
+[tool.setuptools.package-data]
+smgw_theben_conexa = ["py.typed"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra --strict-markers"
+filterwarnings = [
+    "error",
+    "ignore::urllib3.exceptions.InsecureRequestWarning",
+]
+
+[tool.coverage.run]
+branch = true
+source = ["smgw_theben_conexa"]
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = true
+exclude_lines = [
+    "pragma: no cover",
+    "if typing.TYPE_CHECKING:",
+]
+
+[tool.ruff]
+target-version = "py311"
+line-length = 100
+extend-exclude = ["legacy"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+
+[tool.ruff.lint.per-file-ignores]
+"examples.py" = ["T201"]
+"tests/*" = ["S101"]
