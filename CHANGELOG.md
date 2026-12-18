@@ -32,6 +32,8 @@ und dem EnergyManager-C#-Client zusammen.
   gemeinsamer Parser-/Validierungslogik mit dem synchronen Client
 - OBIS-Helfer `obis_to_bytes()`, `obis_from_bytes()`, `parse_obis_code()` und
   `ObisCodeParts` (Port aus dem EnergyManager `ObisCodeService`)
+- Medium-/OBIS-Katalog `Medium`, `EnergyDirection`, `ObisCodeType`,
+  `OBIS_CODE_DEFINITIONS` und `lookup_obis_code()` aus dem EnergyManager-Seeder
 - Umfangreiche Offline-Test-Suite inkl. lokaler HTTP-, Redirect-, Digest- und
   TLS-/TOFU-Testserver
 

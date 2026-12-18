@@ -310,6 +310,43 @@ historische A.C.D.E-Notation. Leerraum wird ignoriert. Ungültige Längen, Zeich
 Werte außerhalb 0–255 lösen `ValueError` aus; `obis_from_bytes()` verlangt genau sechs
 Bytes.
 
+### Medium- und OBIS-Codelisten
+
+Die Referenzdaten aus dem EnergyManager sind als unveränderlicher Katalog verfügbar:
+
+```python
+from smgw_theben_conexa import (
+    OBIS_CODE_DEFINITIONS,
+    Medium,
+    lookup_obis_code,
+    medium_from_obis_code,
+)
+
+definition = lookup_obis_code("1.8.0")      # auch "1-0:1.8.0*255" oder "0100010800ff"
+assert definition is not None
+print(definition.name, definition.unit)     # Wirkenergie Bezug gesamt kWh
+print(definition.code_type, definition.direction)
+
+medium_from_obis_code("0600010800ff")       # Medium.HEAT
+# Für die Kurzform C.D.E bestimmt default_medium die A-Gruppe:
+lookup_obis_code("1.8.0", medium=Medium.HEAT)  # None (kein Standard-Eintrag)
+```
+
+- `Medium`: `ABSTRACT=0`, `ELECTRICITY=1`, `HEAT=6`, `GAS=7`, `WATER=8`, `COMPRESSED_AIR=9`
+- `EnergyDirection`: `CONSUMPTION`, `FEED_IN`, `PRODUCTION`, `CHARGING`, `DISCHARGING`
+- `ObisCodeType`: die Kategorien des EnergyManager-Katalogs (z. B. `POWER_CURRENT`,
+  `HEAT_ENERGY_TOTAL`, `OTHER`)
+- `OBIS_CODE_DEFINITIONS`: die 13 Standarddefinitionen für Elektrizität mit Name,
+  Beschreibung, Einheit, Medium, Kanal, Messgröße, Tarifregister, Typ, Richtung und
+  Kennzeichen (`is_cumulative`, `is_instantaneous`, …)
+- `lookup_obis_code()` findet eine Definition über Kurz-, Voll- oder Hexschreibweise;
+  unbekannte oder ungültige Codes liefern `None`.
+- Die `ObisCodeType`- und `Medium`-Aufzählungen sind vollständig aus dem EnergyManager
+  übernommen. Der Standard-Seeder dort enthält nur Elektrizitätsdefinitionen; Wärme, Gas
+  und Wasser sind als Medium vorhanden, aber nicht mit eigenen Standardeinträgen befüllt.
+  Die drei EnergyManager-internen `99.x`-Pseudo-Codes sind bewusst nicht Teil dieses
+  allgemeinen Katalogs.
+
 ### Log
 
 Nur die in IF_GW_CON A-2.5 erlaubten Kombinationen werden an das Gateway gesendet:
