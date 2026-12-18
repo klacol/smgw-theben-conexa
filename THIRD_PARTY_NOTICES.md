@@ -24,6 +24,31 @@ a NAESB copyright notice. `atom.xsd` identifies Atom 1.0 at atomenabled.org and
 `xml.xsd` is the W3C XML namespace schema; neither original header includes a
 separate license notice.
 
+## Institutional context of the Arbeitskreis Bundesdisplay
+
+The official PTB page [Transparenz- und Displaysoftware
+TRuDI](https://www.ptb.de/cms/ptb/fachabteilungen/abt2/fb-23/ag-234/info-center-234/trudi.html)
+(retrieved 2026-12-18) provides the organisational context:
+
+- TRuDI wurde im Rahmen der Gemeinschaftsinitiative „BundesDisplay“ von PTB und
+  ZVEI erarbeitet.
+- Die Physikalisch-Technische Bundesanstalt (PTB) ist das nationale
+  Metrologieinstitut und eine wissenschaftlich-technische Bundesoberbehörde im
+  Geschäftsbereich des Bundesministeriums für Wirtschaft und Energie.
+  Anschrift: Bundesallee 100, D-38116 Braunschweig.
+- Der ZVEI – Verband der Elektro- und Digitalindustrie hat seinen Sitz in
+  Amelia-Mary-Earhart-Str. 12, 60549 Frankfurt am Main.
+- Der Arbeitskreis Bundesdisplay ist auf der genannten PTB-Seite im
+  Fachbereich 2.3, Arbeitsgruppe 2.34, verortet.
+
+Die PTB-Seite stellt außerdem klar, dass die veröffentlichten TRuDI-Versionen
+als vertrauenswürdige Hilfsmittel identifiziert und auf einer neutralen
+Plattform zum Download angeboten werden, die Verantwortung für die Software
+jedoch beim jeweiligen SMGW-Hersteller liegt.
+
+Diese Angaben dienen der Herkunfts- und Organisationsdokumentation. Sie sind
+keine Lizenzbedingung und keine rechtliche Bewertung.
+
 ## Additional notice from the installed TRuDI application
 
 The installed TRuDI application contains an additional German license notice
