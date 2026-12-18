@@ -94,8 +94,13 @@ und dem EnergyManager-C#-Client zusammen.
 - Veraltete `requirements.txt`-Abhängigkeiten durch `pyproject.toml`/`uv.lock` ersetzt
 - Eingecheckte `__pycache__`-Datei entfernt
 
+### Removed
+
+- `legacy/`: frühere Prototyp- und Debug-Skripte entfernt
+
 ## [1.0.0] – historisch
 
 Die vorherige, nicht als Paket veröffentlichte Sammlung von Prototypen
-(`conexa_client.py`, `theben-conexa-requests.py`, `theben-conexa-httpx.py`) liegt
-teilweise in `legacy/` zur Nachvollziehbarkeit.
+(`conexa_client.py`, `theben-conexa-requests.py`, `theben-conexa-httpx.py`) ist
+nicht mehr Bestandteil des Repositories; die Erkenntnisse daraus sind in
+Bibliothek und Tests eingeflossen.

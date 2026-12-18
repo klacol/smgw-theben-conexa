@@ -590,7 +590,7 @@ from conexa_client import ConexaClient  # funktioniert weiterhin
 - Standard-Timeout 30 statt 10 Sekunden.
 - Fehlerklassen werden korrekt zugeordnet; ungültige Antworten schlagen laut fehl.
 - Zertifikatspins liegen im Benutzerprofil statt im aktuellen Arbeitsverzeichnis.
-- Alte Prototyp-Skripte wurden nach `legacy/` verschoben und sind nicht Teil des Pakets.
+- Alte Prototyp-Skripte sind nicht Teil des Pakets.
 
 Die vollständige Historie steht in [CHANGELOG.md](CHANGELOG.md).
 
@@ -652,9 +652,8 @@ uv publish --token "$UV_PUBLISH_TOKEN"
   Live-Abruf, Zeiträumen, Backfill und den Antwortformen
 - Die Bibliothek führt Erkenntnisse aus frühen Python-Prototypen, der Home-Assistant-Theben-
   Integration und dem nicht öffentlichen EnergyManager-C#-Client zusammen.
-- Die alten Lern- und Debug-Skripte liegen in `legacy/` und dokumentieren die Entwicklung mit
-  `requests`, `httpx` und den Redirect-/SAN-Untersuchungen. Sie sind nicht für den produktiven
-  Einsatz gedacht.
+- Die früheren Lern- und Debug-Skripte sind nicht mehr Bestandteil des Repositories; ihre
+  Erkenntnisse sind in Bibliothek und Tests eingeflossen.
 
 ## Lizenz
 
