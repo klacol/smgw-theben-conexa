@@ -583,7 +583,7 @@ Der frühere Importweg bleibt als Shim installiert:
 from conexa_client import ConexaClient  # funktioniert weiterhin
 ```
 
-### Änderungen in 2.0.0
+### Änderungen in 0.2.0
 
 - Das Protokoll wird nicht mehr aus dem Port abgeleitet. Standard ist HTTPS; `scheme="http"`
   muss ausdrücklich gesetzt werden.
@@ -625,7 +625,7 @@ Die Veröffentlichung läuft wie beim `clage_homeserver` über GitHub Actions un
 1. Einmalig im GitHub-Repository unter **Settings → Secrets and variables → Actions** das
    Secret `PYPI_API_TOKEN` mit einem PyPI-API-Token für dieses Projekt anlegen.
 2. Die Änderungen nach `main` pushen.
-3. In GitHub einen **Release** veröffentlichen (z. B. Tag `v2.0.0`). Erst dieses Event startet
+3. In GitHub einen **Release** veröffentlichen (z. B. Tag `v0.2.0`). Erst dieses Event startet
    [publish-to-pypi.yml](.github/workflows/publish-to-pypi.yml), baut Wheel und Sdist mit uv
    und lädt sie zu PyPI hoch.
 

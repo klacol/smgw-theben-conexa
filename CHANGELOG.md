@@ -4,7 +4,7 @@ Alle wesentlichen Änderungen dieses Projekts werden hier festgehalten.
 Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/),
 die Versionierung folgt [Semantic Versioning](https://semver.org/lang/de/).
 
-## [2.0.0] – 2026-12-18
+## [0.2.0] – 2026-12-18
 
 Erste eigenständig paketierte Version der Bibliothek. Sie führt die
 Theben-Erkenntnisse aus den frühen Python-Prototypen, der Home-Assistant-Integration
@@ -101,7 +101,7 @@ und dem EnergyManager-C#-Client zusammen.
 
 - `legacy/`: frühere Prototyp- und Debug-Skripte entfernt
 
-## [1.0.0] – historisch
+## [1.0.0] – historische Vorversion, nicht veröffentlicht
 
 Die vorherige, nicht als Paket veröffentlichte Sammlung von Prototypen
 (`conexa_client.py`, `theben-conexa-requests.py`, `theben-conexa-httpx.py`) ist
