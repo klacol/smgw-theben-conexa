@@ -324,8 +324,11 @@ readings = client.get_readings(
 )
 ```
 
-Ein automatischer Chunk-/Streaming-Layer mit Checkpoint und Resume ist noch
-nicht implementiert; diese Dokumentation hält die Anforderungen dafür fest.
+Die Bibliothek zerlegt Zeiträume mit `iter_time_windows()` beziehungsweise
+`iter_readings()` sequenziell in Fenster von höchstens 31 Tagen. `collect_readings()`
+führt die Antworten zusammen; `fetch_vde_usage_points()` nutzt dies auch für den
+VDE-Export. Ein persistenter Checkpoint, automatische Wiederholversuche und eine
+automatische Lücken-/Leersuche bleiben beim Aufrufer.
 
 ### 3.6 `log`
 
@@ -457,6 +460,7 @@ Zusätzliche Client-Bausteine:
   ist in `smgw_theben_conexa/vde.py` als optionaler Export implementiert.
   TRuDis `HanAdapterJsonAdapter` dient dabei als Referenz; die eigenständige
   TAF-Berechnung von TRuDI ist nicht Bestandteil des Exports.
-- Der Streaming-Backfill (`iter_history`, Chunking, Checkpoint, Resume, Retry,
-  Fortschritt) ist konzeptionell beschrieben, aber noch nicht als Bibliotheks-API
-  umgesetzt.
+- Sequenzielles Chunking und das Zusammenführen über mehrere 31-Tage-Fenster sind
+  mit `iter_time_windows()`, `iter_readings()` und `collect_readings()` umgesetzt.
+  Ein persistenter Checkpoint, automatische Wiederholversuche, Lücken-/Leersuche
+  und Fortschritts-Callbacks sind noch nicht Bestandteil der Bibliotheks-API.

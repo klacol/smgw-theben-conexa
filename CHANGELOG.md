@@ -49,6 +49,10 @@ und dem EnergyManager-C#-Client zusammen.
 - Optionaler VDE-AR-E-2418-6-Export (`build_vde_usage_points`, `render_vde_xml`,
   `to_vde_xml`) aus den vorhandenen Gateway-Modellen; aus dem TRuDI-XSD generierte
   Python-Klassen und XSD-validierte Tests
+- Integrierter VDE-Abzug (`fetch_vde_usage_points`, `fetch_vde_xml`) inklusive
+  automatischer Historienfenster und optionalem Log-Abruf
+- `iter_time_windows`, `iter_readings`, `collect_readings` und `ReadingChunk` für
+  sequenzielle Readings über das 31-Tage-Limit hinaus
 - Herkunfts- und Lizenzhinweise in den kopierten XSD-Dateien und generierten
   VDE-Modellen
 - Umfangreiche Offline-Test-Suite inkl. lokaler HTTP-, Redirect-, Digest- und

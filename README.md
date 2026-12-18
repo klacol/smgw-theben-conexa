@@ -440,6 +440,39 @@ lookup_obis_code("1.8.0", medium=Medium.HEAT)  # None (kein Standard-Eintrag)
   Die drei EnergyManager-internen `99.x`-Pseudo-Codes sind bewusst nicht Teil dieses
   allgemeinen Katalogs.
 
+### Historische Readings in 31-Tage-Blöcken
+
+Ein Zeitraum über 31 Tage wird sequenziell in zulässige Fenster zerlegt:
+
+```python
+from smgw_theben_conexa import collect_readings, iter_readings
+
+# Alle Blöcke zusammenführen (benötigt die Antworten aller Fenster im Speicher):
+readings = collect_readings(
+    client,
+    usage_point_id,
+    "origin",
+    fromtime="2026-01-01T00:00:00Z",
+    totime="2026-04-01T00:00:00Z",
+)
+
+# Oder blockweise verarbeiten und den Checkpoint nach dem Speichern setzen:
+for chunk in iter_readings(
+    client,
+    usage_point_id,
+    "origin",
+    fromtime="2026-01-01T00:00:00Z",
+    totime="2026-04-01T00:00:00Z",
+):
+    store(chunk.channels)  # eigene Verarbeitung/Speicherung
+    checkpoint = chunk.totime
+```
+
+`iter_readings()` arbeitet sequenziell, teilt in Fenster von höchstens 31 Tagen und
+wartet standardmäßig 0,5 Sekunden zwischen zwei Requests. Ein `ReadingChunk` enthält
+Fensterbeginn, Fensterende und die Kanäle. Ein persistenter Checkpoint, automatische
+Wiederholversuche und die Suche nach Lücken bleiben Aufgabe des Aufrufers.
+
 ### VDE-AR-E-2418-6-Export
 
 Die optionale Erweiterung `smgw-theben-conexa[vde]` wandelt vorhandene Gateway-Modelle
@@ -449,10 +482,38 @@ in die VDE-AR-E-2418-6-Objekte um. Die Klassen sind aus dem TRuDI-XSD generiert
 und XML entstehen im Client.
 
 ```python
+from smgw_theben_conexa import fetch_vde_usage_points, fetch_vde_xml
+
+# Neuester Stand; ohne usage_point muss genau ein bevorzugter Punkt verfügbar sein.
+xml = fetch_vde_xml(client)
+
+# Zeitraum: wird automatisch in ≤31-Tage-Blöcke zerlegt.
+xml = fetch_vde_xml(
+    client,
+    usage_point_id,
+    fromtime="2026-01-01T00:00:00Z",
+    totime="2026-04-01T00:00:00Z",
+    include_logs=False,
+)
+
+# Objektstufe statt XML:
+document = fetch_vde_usage_points(client, usage_point_id)
+```
+
+`fetch_vde_xml()` und `fetch_vde_usage_points()` übernehmen die komplette Abfragekette
+`smgw-info` → `usage-point-info` → `readings` (bei Historie in mehreren Fenstern) →
+optional `log`. Standardmäßig sind Logs aktiv (`log_count=100`); mit
+`include_logs=False` werden sie ausgelassen. Einzelne Usage Points können als Objekt
+oder ID übergeben werden.
+
+Aus bereits geladenen Modellen lässt sich der Export auch ohne erneute Gateway-Abfrage
+bauen:
+
+```python
 from smgw_theben_conexa import to_vde_xml
 
 xml = to_vde_xml(
-    smgw_info=client.gateway_info,
+    smgw_info=client.get_gateway_info(),
     usage_point=usage_point,
     usage_point_info=details,
     readings=readings,           # list[ChannelReadings] für denselben Zeitraum

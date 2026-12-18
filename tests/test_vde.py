@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import xml.etree.ElementTree as ET
+from datetime import timedelta
 from hashlib import sha256
 from pathlib import Path
 from typing import Any
@@ -12,6 +13,8 @@ import xmlschema
 
 from smgw_theben_conexa import (
     build_vde_usage_points,
+    fetch_vde_usage_points,
+    fetch_vde_xml,
     render_vde_xml,
     to_vde_xml,
 )
@@ -95,6 +98,52 @@ def _build_xml(**kwargs: Any) -> str:
         readings=readings,
         logs=logs,
     )
+
+
+class FakeVdeClient:
+    """Small synchronous client double for the high-level VDE API."""
+
+    def __init__(
+        self,
+        models: tuple[Any, Any, Any, list[Any], list[Any]],
+        *,
+        preferred: list[Any] | None = None,
+        user_points: list[Any] | None = None,
+    ) -> None:
+        self.info, self.point, self.details, self.readings, self.logs = models
+        self.preferred = [self.point] if preferred is None else preferred
+        self.user_points = [self.point] if user_points is None else user_points
+        self.calls: list[tuple[str, tuple[Any, ...], dict[str, Any]]] = []
+
+    def _record(self, name: str, args: tuple[Any, ...], kwargs: dict[str, Any]) -> None:
+        self.calls.append((name, args, kwargs))
+
+    def get_gateway_info(self) -> Any:
+        self._record("get_gateway_info", (), {})
+        return self.info
+
+    def get_user_info(self) -> list[Any]:
+        self._record("get_user_info", (), {})
+        return self.user_points
+
+    def get_preferred_usage_points(self) -> list[Any]:
+        self._record("get_preferred_usage_points", (), {})
+        return self.preferred
+
+    def get_usage_point_info(self, usage_point_id: str, database: Any = None) -> Any:
+        self._record("get_usage_point_info", (usage_point_id, database), {})
+        return self.details
+
+    def get_readings(self, *args: Any, **kwargs: Any) -> list[Any]:
+        self._record("get_readings", args, kwargs)
+        return self.readings
+
+    def get_log(self, *args: Any, **kwargs: Any) -> list[Any]:
+        self._record("get_log", args, kwargs)
+        return self.logs
+
+    def calls_of(self, name: str) -> list[tuple[tuple[Any, ...], dict[str, Any]]]:
+        return [(args, kwargs) for called, args, kwargs in self.calls if called == name]
 
 
 def test_vde_xml_is_valid_against_the_published_schema() -> None:
@@ -329,3 +378,98 @@ def test_tru_di_application_license_snapshot_is_byte_exact() -> None:
     assert data.startswith(b"Lizenz\nCopyright (c) Arbeitskreis Bundesdisplay\n")
     assert data.endswith(b"VERWENDUNG DER SOFTWARE ENTSTANDEN.\n")
     assert b"\r\n" not in data
+
+
+def test_fetch_vde_xml_uses_latest_readings_and_logs() -> None:
+    client = FakeVdeClient(_models(logs=True))
+
+    xml = fetch_vde_xml(client, log_count=20)
+
+    assert not list(SCHEMA.iter_errors(xml))
+    assert _text(ET.fromstring(xml), "recordNumber") == "100"
+    details_call = client.calls_of("get_usage_point_info")
+    assert details_call == [(("TEST.taf7.sm", DatabaseType.ORIGIN), {})]
+    readings_call = client.calls_of("get_readings")
+    assert readings_call == [
+        (("TEST.taf7.sm", DatabaseType.ORIGIN), {"channels": None, "last_reading": True})
+    ]
+    log_call = client.calls_of("get_log")
+    assert log_call == [((), {"count": 20})]
+    assert len(client.calls_of("get_preferred_usage_points")) == 1
+    assert len(client.calls_of("get_user_info")) == 0
+    assert len(client.calls_of("get_gateway_info")) == 1
+
+
+def test_fetch_vde_usage_points_resolves_id_and_chunks_long_history() -> None:
+    client = FakeVdeClient(_models(logs=True))
+
+    document = fetch_vde_usage_points(
+        client,
+        "TEST.taf7.sm",
+        fromtime="2026-01-01T00:00:00Z",
+        totime="2026-04-01T00:00:00Z",
+        include_logs=True,
+        log_count=5,
+        pause_seconds=0,
+    )
+
+    assert document.generator_version.startswith("smgw-theben-conexa ")
+    assert len(client.calls_of("get_user_info")) == 1
+    assert len(client.calls_of("get_preferred_usage_points")) == 0
+    reading_calls = client.calls_of("get_readings")
+    assert len(reading_calls) == 3
+    for _, kwargs in reading_calls:
+        assert kwargs["last_reading"] is False
+        assert kwargs["totime"] - kwargs["fromtime"] <= timedelta(days=31)
+    assert reading_calls[0][1]["fromtime"].isoformat() == "2026-01-01T00:00:00+00:00"
+    assert reading_calls[-1][1]["totime"].isoformat() == "2026-04-01T00:00:00+00:00"
+    assert client.calls_of("get_log") == [
+        (
+            (),
+            {
+                "fromtime": "2026-01-01T00:00:00Z",
+                "totime": "2026-04-01T00:00:00Z",
+                "count": 5,
+            },
+        )
+    ]
+    xml = render_vde_xml(document)
+    assert not list(SCHEMA.iter_errors(xml))
+    assert len(_descendants(ET.fromstring(xml), "IntervalReading")) == 3
+
+
+def test_fetch_vde_usage_points_can_skip_logs() -> None:
+    client = FakeVdeClient(_models(logs=True))
+
+    fetch_vde_usage_points(client, include_logs=False)
+
+    assert client.calls_of("get_log") == []
+
+
+def test_fetch_vde_usage_points_validates_time_pair_before_requests() -> None:
+    client = FakeVdeClient(_models())
+
+    with pytest.raises(ValueError, match="fromtime and totime"):
+        fetch_vde_usage_points(client, fromtime="2026-01-01T00:00:00Z")
+
+    assert client.calls == []
+
+
+def test_fetch_vde_usage_points_requires_unique_default_usage_point() -> None:
+    models = _models()
+    point = models[1]
+    client = FakeVdeClient(models, preferred=[point, point])
+
+    with pytest.raises(ValueError, match="Multiple preferred"):
+        fetch_vde_usage_points(client)
+
+    assert client.calls_of("get_usage_point_info") == []
+
+
+def test_fetch_vde_usage_points_rejects_unknown_explicit_usage_point() -> None:
+    client = FakeVdeClient(_models(), user_points=[])
+
+    with pytest.raises(ValueError, match="was not found"):
+        fetch_vde_usage_points(client, "UNKNOWN.taf7.sm")
+
+    assert client.calls_of("get_usage_point_info") == []

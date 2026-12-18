@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Sequence
 from contextlib import suppress
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 try:
@@ -26,6 +26,8 @@ except ModuleNotFoundError as exc:  # pragma: no cover - depends on optional ext
     ) from exc
 
 from ._version import __version__
+from .client import MAX_READING_RANGE
+from .history import collect_readings
 from .measurement import DLMS_UNITS
 from .models import (
     Channel,
@@ -469,4 +471,136 @@ def to_vde_xml(
     return render_vde_xml(document, pretty=pretty)
 
 
-__all__ = ["build_vde_usage_points", "render_vde_xml", "to_vde_xml"]
+def _resolve_usage_point(
+    client: Any,
+    usage_point: GatewayUsagePoint | str | None,
+) -> GatewayUsagePoint:
+    if isinstance(usage_point, GatewayUsagePoint):
+        return usage_point
+    if isinstance(usage_point, str):
+        for candidate in client.get_user_info():
+            if candidate.usage_point_id == usage_point:
+                return candidate
+        raise ValueError(f"Usage point {usage_point!r} was not found in user-info")
+    points = client.get_preferred_usage_points()
+    if len(points) == 1:
+        return points[0]
+    if not points:
+        raise ValueError("No running usage point is available")
+    raise ValueError("Multiple preferred usage points are available; pass usage_point explicitly")
+
+
+def fetch_vde_usage_points(
+    client: Any,
+    usage_point: GatewayUsagePoint | str | None = None,
+    *,
+    database: DatabaseType | str = DatabaseType.ORIGIN,
+    fromtime: str | datetime | None = None,
+    totime: str | datetime | None = None,
+    channels: Sequence[str] | None = None,
+    include_logs: bool = True,
+    log_count: int = 100,
+    window: timedelta = MAX_READING_RANGE,
+    pause_seconds: float = 0.5,
+    customer_id: str | None = None,
+    meter_id: str | None = None,
+    generator_version: str | None = None,
+) -> Any:
+    """Fetch all required responses from a connected client and build a VDE document.
+
+    Without ``fromtime``/``totime`` the latest value of each channel is read
+    (``last-reading: true``). When both times are supplied, history is fetched
+    sequentially in windows of at most 31 days. The two time arguments always
+    belong together. A single usage point can be passed as object or ID; if it
+    is omitted, exactly one preferred usage point must be available.
+    """
+
+    if (fromtime is None) != (totime is None):
+        raise ValueError("fromtime and totime must be supplied together")
+    database_type = database if isinstance(database, DatabaseType) else DatabaseType(database)
+    point = _resolve_usage_point(client, usage_point)
+    details = client.get_usage_point_info(point.usage_point_id, database_type)
+
+    if fromtime is None:
+        readings = client.get_readings(
+            point.usage_point_id,
+            database_type,
+            channels=channels,
+            last_reading=True,
+        )
+    else:
+        readings = collect_readings(
+            client,
+            point.usage_point_id,
+            database_type,
+            channels,
+            fromtime=fromtime,
+            totime=totime,
+            window=window,
+            pause_seconds=pause_seconds,
+        )
+
+    logs = []
+    if include_logs:
+        if fromtime is None:
+            logs = client.get_log(count=log_count)
+        else:
+            logs = client.get_log(fromtime=fromtime, totime=totime, count=log_count)
+
+    return build_vde_usage_points(
+        smgw_info=client.get_gateway_info(),
+        usage_point=point,
+        usage_point_info=details,
+        readings=readings,
+        logs=logs,
+        database=database_type,
+        customer_id=customer_id,
+        meter_id=meter_id,
+        generator_version=generator_version,
+    )
+
+
+def fetch_vde_xml(
+    client: Any,
+    usage_point: GatewayUsagePoint | str | None = None,
+    *,
+    database: DatabaseType | str = DatabaseType.ORIGIN,
+    fromtime: str | datetime | None = None,
+    totime: str | datetime | None = None,
+    channels: Sequence[str] | None = None,
+    include_logs: bool = True,
+    log_count: int = 100,
+    window: timedelta = MAX_READING_RANGE,
+    pause_seconds: float = 0.5,
+    customer_id: str | None = None,
+    meter_id: str | None = None,
+    generator_version: str | None = None,
+    pretty: bool = True,
+) -> str:
+    """Fetch gateway data and return the VDE-AR-E-2418-6 XML string."""
+
+    document = fetch_vde_usage_points(
+        client,
+        usage_point,
+        database=database,
+        fromtime=fromtime,
+        totime=totime,
+        channels=channels,
+        include_logs=include_logs,
+        log_count=log_count,
+        window=window,
+        pause_seconds=pause_seconds,
+        customer_id=customer_id,
+        meter_id=meter_id,
+        generator_version=generator_version,
+    )
+    return render_vde_xml(document, pretty=pretty)
+
+
+__all__ = [
+    "build_vde_usage_points",
+    "fetch_vde_usage_points",
+    "fetch_vde_xml",
+    "render_vde_xml",
+    "to_vde_xml",
+]

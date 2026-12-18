@@ -12,6 +12,13 @@ from .exceptions import (
     ConexaNetworkError,
     ConexaProtocolError,
 )
+from .history import (
+    ReadingChunk,
+    collect_readings,
+    iter_readings,
+    iter_time_windows,
+    merge_channel_readings,
+)
 from .measurement import (
     DLMS_UNITS,
     UnitInfo,
@@ -82,6 +89,7 @@ __all__ = [
     "ObisCodeParts",
     "ObisCodeType",
     "Reading",
+    "ReadingChunk",
     "RequestTiming",
     "SmgwInfo",
     "ThebenDigestAuth",
@@ -92,11 +100,15 @@ __all__ = [
     "__version__",
     "create_client_from_env",
     "create_clients_from_env",
+    "collect_readings",
     "dlms_unit_name",
     "display_unit_name",
     "group_usage_points_by_meter",
+    "iter_readings",
+    "iter_time_windows",
     "lookup_obis_code",
     "medium_from_obis_code",
+    "merge_channel_readings",
     "obis_from_bytes",
     "obis_to_bytes",
     "parse_obis_code",
@@ -114,6 +126,8 @@ _ASYNC_EXPORTS = {
 
 _VDE_EXPORTS = {
     "build_vde_usage_points",
+    "fetch_vde_usage_points",
+    "fetch_vde_xml",
     "render_vde_xml",
     "to_vde_xml",
 }
