@@ -1,5 +1,8 @@
 # smgw-theben-conexa
 
+[![PyPI](https://img.shields.io/pypi/v/smgw-theben-conexa)](https://pypi.org/project/smgw-theben-conexa/)
+[![CI](https://github.com/klacol/smgw-theben-conexa/actions/workflows/ci.yml/badge.svg)](https://github.com/klacol/smgw-theben-conexa/actions/workflows/ci.yml)
+
 Eigenständige Python-Bibliothek für das **Theben CONEXA 3.0 Smart Meter Gateway** über die
 M2M-Schnittstelle **IF_GW_CON**. Sie ist unabhängig vom EnergyManager und von der
 Home-Assistant-Integration nutzbar.
@@ -224,16 +227,35 @@ Die Tests laufen vollständig offline. HTTP-, Redirect-, Digest- und TLS-Szenari
 gegen lokale Testserver mit eigenen Testzertifikaten geprüft; es werden keine echten
 Zählerdaten und keine Zugangsdaten benötigt.
 
-### Veröffentlichen (nur nach ausdrücklicher Freigabe)
+### Veröffentlichen
 
-Vor dem ersten Upload muss der Paketname auf PyPI verfügbar sein und ein vertrauenswürdiger
-Publisher bzw. API-Token eingerichtet werden. Der Build allein veröffentlicht nichts:
+Die Veröffentlichung läuft wie beim `clage_homeserver` über GitHub Actions und
+`pypa/gh-action-pypi-publish`.
+
+1. Einmalig im GitHub-Repository unter **Settings → Secrets and variables → Actions** das
+   Secret `PYPI_API_TOKEN` mit einem PyPI-API-Token für dieses Projekt anlegen.
+2. Die Änderungen nach `main` pushen.
+3. In GitHub einen **Release** veröffentlichen (z. B. Tag `v2.0.0`). Erst dieses Event startet
+   [publish-to-pypi.yml](.github/workflows/publish-to-pypi.yml), baut Wheel und Sdist mit uv
+   und lädt sie zu PyPI hoch.
+
+Für einen Vorabtest gibt es [publish-to-test-pypi.yml](.github/workflows/publish-to-test-pypi.yml):
+Es reagiert auf Pushs in den Branch `dev` oder kann manuell per **workflow_dispatch** gestartet
+werden und benötigt das Secret `TEST_PYPI_API_TOKEN`. TestPyPI-Pakete werden mit
+`--index-url https://test.pypi.org/simple/ --extra-index-url https://pypi.org/simple/`
+installiert.
+
+Lokal prüfen, ohne zu veröffentlichen:
 
 ```bash
-uv build
+uv build --sdist --wheel --out-dir dist/
 uv run twine check dist/*
-# Erst nach Prüfung und Freigabe:
-# uv publish --token "$UV_PUBLISH_TOKEN"
+```
+
+Ein manueller Upload ist alternativ mit `uv publish` und eigenem API-Token möglich:
+
+```bash
+uv publish --token "$UV_PUBLISH_TOKEN"
 ```
 
 ## Dokumentation und Herkunft

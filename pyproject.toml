@@ -41,6 +41,7 @@ dependencies = [
 Homepage = "https://github.com/klacol/smgw-theben-conexa"
 Repository = "https://github.com/klacol/smgw-theben-conexa"
 Issues = "https://github.com/klacol/smgw-theben-conexa/issues"
+PyPI = "https://pypi.org/project/smgw-theben-conexa/"
 
 [dependency-groups]
 dev = [
