@@ -1,4 +1,4 @@
-"""Tests for OBIS string/byte conversion ported from EnergyManager."""
+"""Tests for OBIS string/byte conversion"""
 
 from __future__ import annotations
 

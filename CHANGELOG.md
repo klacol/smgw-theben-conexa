@@ -8,7 +8,7 @@ die Versionierung folgt [Semantic Versioning](https://semver.org/lang/de/).
 
 Erste eigenständig paketierte Version der Bibliothek. Sie führt die
 Theben-Erkenntnisse aus den frühen Python-Prototypen, der Home-Assistant-Integration
-und dem EnergyManager-C#-Client zusammen.
+und einem internen C#-Client zusammen.
 
 ### Added
 
@@ -31,9 +31,9 @@ und dem EnergyManager-C#-Client zusammen.
   eigenem `ThebenHttpxDigestAuth`-MD5-Workaround, `create_async_clients_from_env()` und
   gemeinsamer Parser-/Validierungslogik mit dem synchronen Client
 - OBIS-Helfer `obis_to_bytes()`, `obis_from_bytes()`, `parse_obis_code()` und
-  `ObisCodeParts` (Port aus dem EnergyManager `ObisCodeService`)
+  `ObisCodeParts`
 - Medium-/OBIS-Katalog `Medium`, `EnergyDirection`, `ObisCodeType`,
-  `OBIS_CODE_DEFINITIONS` und `lookup_obis_code()` aus dem EnergyManager-Seeder
+  `OBIS_CODE_DEFINITIONS` und `lookup_obis_code()`
 - `scale_reading()`, `display_unit_name()`, `dlms_unit_name()` und `Reading.scaled_value()`
   für exakte Decimal-Skalierung und VDE-AR-E-2418-6/TRuDI-Einheiten
 - `HelloConexa`-Konsolenclient (`hello-conexa`) mit Rich-Tabellen, TAF-7-Bevorzugung,

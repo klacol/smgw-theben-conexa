@@ -1,4 +1,4 @@
-"""Tests for the Medium/OBIS reference catalog ported from EnergyManager."""
+"""Tests for the Medium/OBIS reference catalog"""
 
 from __future__ import annotations
 
@@ -131,7 +131,6 @@ def test_lookup_feed_in_and_saldiert_entries_preserve_source_semantics() -> None
     assert feed_in is not None
     assert feed_in.name == "Wirkenergie Lieferung gesamt"
     assert feed_in.code_type is ObisCodeType.ENERGY_TOTAL_FEED_IN
-    # The EnergyManager seeder labels this direction Production, not FeedIn.
     assert feed_in.direction is EnergyDirection.PRODUCTION
     assert feed_in.unit == "kWh"
 

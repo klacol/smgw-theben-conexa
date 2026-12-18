@@ -200,8 +200,7 @@ def select_active_usage_points(points: Iterable[UsagePoint]) -> list[UsagePoint]
     """
     Return running usage points, preferring TAF 7.
 
-    This mirrors the proven selection logic of the Home Assistant integration and
-    the EnergyManager C# client. Other running tariffs follow in their original
+    Other running tariffs follow in their original
     order. Inactive tariffs (``ready``/``archive``) are excluded.
     """
 

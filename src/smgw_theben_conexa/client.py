@@ -970,8 +970,8 @@ class ConexaClient:
         """Fetch measurements (``readings``).
 
         If ``last_reading`` is false, both times are required. If both are omitted,
-        the last 24 hours are requested, mirroring the field-tested EnergyManager
-        client. The protocol maximum of 31 days per request is enforced locally.
+        the last 24 hours are requested. The protocol maximum of 31 days per request is
+        enforced locally.
         """
 
         params = _build_readings_parameters(

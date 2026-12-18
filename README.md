@@ -4,8 +4,7 @@
 [![CI](https://github.com/klacol/smgw-theben-conexa/actions/workflows/ci.yml/badge.svg)](https://github.com/klacol/smgw-theben-conexa/actions/workflows/ci.yml)
 
 Eigenständige Python-Bibliothek für das **Theben CONEXA 3.0 Smart Meter Gateway** über die
-M2M-Schnittstelle **IF_GW_CON**. Sie ist unabhängig vom EnergyManager und von der
-Home-Assistant-Integration nutzbar.
+M2M-Schnittstelle **IF_GW_CON**. Sie ist unabhängig nutzbar.
 
 > Inoffizielles Community-Projekt – nicht mit Theben oder der Theben AG verbunden.
 
@@ -338,7 +337,7 @@ Das Modell folgt der Gateway-Struktur:
 
 ### OBIS-Codes umwandeln
 
-Die OBIS-Helfer sind aus dem EnergyManager (`ObisCodeService`/`ObisCodeParts`) übernommen:
+Es gibt folgende OBIS-Helfer:
 
 ```python
 from smgw_theben_conexa import obis_from_bytes, obis_to_bytes, parse_obis_code
@@ -406,7 +405,7 @@ asynchronen Client verfügbar.
 
 ### Medium- und OBIS-Codelisten
 
-Die Referenzdaten aus dem EnergyManager sind als unveränderlicher Katalog verfügbar:
+Die Referenzdaten sind als unveränderlicher Katalog verfügbar:
 
 ```python
 from smgw_theben_conexa import (
@@ -428,18 +427,14 @@ lookup_obis_code("1.8.0", medium=Medium.HEAT)  # None (kein Standard-Eintrag)
 
 - `Medium`: `ABSTRACT=0`, `ELECTRICITY=1`, `HEAT=6`, `GAS=7`, `WATER=8`, `COMPRESSED_AIR=9`
 - `EnergyDirection`: `CONSUMPTION`, `FEED_IN`, `PRODUCTION`, `CHARGING`, `DISCHARGING`
-- `ObisCodeType`: die Kategorien des EnergyManager-Katalogs (z. B. `POWER_CURRENT`,
-  `HEAT_ENERGY_TOTAL`, `OTHER`)
+- `ObisCodeType`: Kategorien z. B. `POWER_CURRENT`,
+  `HEAT_ENERGY_TOTAL`, `OTHER`
 - `OBIS_CODE_DEFINITIONS`: die 13 Standarddefinitionen für Elektrizität mit Name,
   Beschreibung, Einheit, Medium, Kanal, Messgröße, Tarifregister, Typ, Richtung und
   Kennzeichen (`is_cumulative`, `is_instantaneous`, …)
 - `lookup_obis_code()` findet eine Definition über Kurz-, Voll- oder Hexschreibweise;
   unbekannte oder ungültige Codes liefern `None`.
-- Die `ObisCodeType`- und `Medium`-Aufzählungen sind vollständig aus dem EnergyManager
-  übernommen. Der Standard-Seeder dort enthält nur Elektrizitätsdefinitionen; Wärme, Gas
-  und Wasser sind als Medium vorhanden, aber nicht mit eigenen Standardeinträgen befüllt.
-  Die drei EnergyManager-internen `99.x`-Pseudo-Codes sind bewusst nicht Teil dieses
-  allgemeinen Katalogs.
+- Die `ObisCodeType`- und `Medium`-Aufzählungen enthalten nur Elektrizitätsdefinitionen; Wärme, Gas und Wasser sind als Medium vorhanden, aber nicht mit eigenen Standardeinträgen befüllt.
 
 ### Historische Readings in 31-Tage-Blöcken
 
@@ -469,18 +464,11 @@ for chunk in iter_readings(
     checkpoint = chunk.totime
 ```
 
-`iter_readings()` arbeitet sequenziell, teilt in Fenster von höchstens 31 Tagen und
-wartet standardmäßig 0,5 Sekunden zwischen zwei Requests. Ein `ReadingChunk` enthält
-Fensterbeginn, Fensterende und die Kanäle. Ein persistenter Checkpoint, automatische
-Wiederholversuche und die Suche nach Lücken bleiben Aufgabe des Aufrufers.
+`iter_readings()` arbeitet sequenziell, teilt in Fenster von höchstens 31 Tagen und wartet standardmäßig 0,5 Sekunden zwischen zwei Requests. Ein `ReadingChunk` enthält Fensterbeginn, Fensterende und die Kanäle. Ein persistenter Checkpoint, automatische Wiederholversuche und die Suche nach Lücken bleiben Aufgabe des Aufrufers.
 
 ### VDE-AR-E-2418-6-Export
 
-Die optionale Erweiterung `smgw-theben-conexa[vde]` wandelt vorhandene Gateway-Modelle
-in die VDE-AR-E-2418-6-Objekte um. Die Klassen sind aus dem TRuDI-XSD generiert
-(`xsdata`, zusätzliche Laufzeitabhängigkeit). Die Umwandlung orientiert sich am
-`HanAdapterJsonAdapter` von TRuDI: JSON-Abrufe bleiben der Ursprung, VDE-Objektmodell
-und XML entstehen im Client.
+Die optionale Erweiterung `smgw-theben-conexa[vde]` wandelt vorhandene Gateway-Modelle in die VDE-AR-E-2418-6-Objekte um. Die Klassen sind aus dem TRuDI-XSD generiert (`xsdata`, zusätzliche Laufzeitabhängigkeit). Die Umwandlung orientiert sich am `HanAdapterJsonAdapter` von TRuDI: JSON-Abrufe bleiben der Ursprung, VDE-Objektmodell und XML entstehen im Client. Basis sind die Dokumentationen des REST API und der VDE-AR-E-2418-6 (Trudi).
 
 ```python
 from smgw_theben_conexa import fetch_vde_usage_points, fetch_vde_xml
@@ -501,14 +489,9 @@ xml = fetch_vde_xml(
 document = fetch_vde_usage_points(client, usage_point_id)
 ```
 
-`fetch_vde_xml()` und `fetch_vde_usage_points()` übernehmen die komplette Abfragekette
-`smgw-info` → `usage-point-info` → `readings` (bei Historie in mehreren Fenstern) →
-optional `log`. Standardmäßig sind Logs aktiv (`log_count=100`); mit
-`include_logs=False` werden sie ausgelassen. Einzelne Usage Points können als Objekt
-oder ID übergeben werden.
+`fetch_vde_xml()` und `fetch_vde_usage_points()` übernehmen die komplette Abfragekette `smgw-info` → `usage-point-info` → `readings` (bei Historie in mehreren Fenstern) → optional `log`. Standardmäßig sind Logs aktiv (`log_count=100`); mit `include_logs=False` werden sie ausgelassen. Einzelne Usage Points können als Objekt oder ID übergeben werden.
 
-Aus bereits geladenen Modellen lässt sich der Export auch ohne erneute Gateway-Abfrage
-bauen:
+Aus bereits geladenen Modellen lässt sich der Export auch ohne erneute  Gateway-Abfrage bauen:
 
 ```python
 from smgw_theben_conexa import to_vde_xml
@@ -523,28 +506,17 @@ xml = to_vde_xml(
 )
 ```
 
-Alternativ liefern `build_vde_usage_points(...)` und `render_vde_xml(document)` die
-Objekt- und XML-Stufe getrennt. Der Export enthält `UsagePoints`, `MeterReading`,
-`ReadingType`, `IntervalBlock`, `IntervalReading`, `LogEntry` sowie SMGW-/Zertifikats-
-und Tarifrahmendaten. Er ist als Datenexport gedacht; die TAF-Auswertung von TRuDI
-(z. B. TAF-2-Berechnungen) wird nicht nachgebildet.
+Alternativ liefern `build_vde_usage_points(...)` und `render_vde_xml(document)` die Objekt- und XML-Stufe getrennt. Der Export enthält `UsagePoints`, `MeterReading`, `ReadingType`, `IntervalBlock`, `IntervalReading`, `LogEntry` sowie SMGW-/Zertifikats- und Tarifrahmendaten. Er ist als Datenexport gedacht; die TAF-Auswertung von TRuDI (z. B. TAF-2-Berechnungen) wird nicht nachgebildet.
 
 Die XSD-Prüfdateien und die generierten Module tragen einen Herkunftskopf mit
 Quell-URL, Abrufdatum und Quell-Lizenz. Die Einordnung der unterschiedlichen
 Lizenzhinweise steht in [tests/schemas/vde2418/README.md](tests/schemas/vde2418/README.md).
-Die beiden Lizenztexte des TRuDI-Repositories (MIT, Copyright (c) 2017 DZG
-Metering GmbH; Apache License 2.0) und die Hinweise zu EnergyOS/NAESB stehen in
-[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) und sind im Paket unter
-`src/smgw_theben_conexa/vde2418/LICENSE.TRuDI-*.txt` enthalten. Zusätzlich wird der
-in der TRuDI-Installation angezeigte Lizenzhinweis mit Copyright (c) Arbeitskreis
-Bundesdisplay als `LICENSE.TRuDI-Application.txt` mitgeliefert.
+
+Die beiden Lizenztexte des TRuDI-Repositories (MIT, Copyright (c) 2017 DZG Metering GmbH; Apache License 2.0) und die Hinweise zu EnergyOS/NAESB stehen in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) und sind im Paket unter `src/smgw_theben_conexa/vde2418/LICENSE.TRuDI-*.txt` enthalten. Zusätzlich wird der in der TRuDI-Installation angezeigte Lizenzhinweis mit Copyright (c) Arbeitskreis Bundesdisplay als `LICENSE.TRuDI-Application.txt` mitgeliefert.
 
 ### Log
 
-Nur die in IF_GW_CON A-2.5 erlaubten Kombinationen werden an das Gateway gesendet:
-`fromtime`, `totime`, `fromtime+totime`, `fromindex`, `count`, `fromindex+count`,
-`fromtime+count`, `fromtime+totime+count` sowie keine Parameter. `count` wird auf 1500
-begrenzt.
+Nur die in IF_GW_CON A-2.5 erlaubten Kombinationen werden an das Gateway esendet: `fromtime`, `totime`, `fromtime+totime`, `fromindex`, `count`, `fromindex+count`, `fromtime+count`, `fromtime+totime+count` sowie keine Parameter. `count` wird auf 1500 begrenzt.
 
 ## Fehlerbehandlung
 
@@ -571,8 +543,7 @@ except ConexaNetworkError as error:
     print("Netzwerk-/TLS-Problem:", error)
 ```
 
-`ConexaAuthenticationError` ist eine Unterklasse von `ConexaAPIError`. HTTP 401 wird als
-Authentifizierungsfehler, ungültiges JSON oder eine falsche Struktur als
+`ConexaAuthenticationError` ist eine Unterklasse von `ConexaAPIError`. HTTP 401 wird als Authentifizierungsfehler, ungültiges JSON oder eine falsche Struktur als
 `ConexaProtocolError` und Transport-/TLS-Fehler als `ConexaNetworkError` gemeldet.
 
 ## Kompatibilität
@@ -585,8 +556,7 @@ from conexa_client import ConexaClient  # funktioniert weiterhin
 
 ### Änderungen in 0.2.0
 
-- Das Protokoll wird nicht mehr aus dem Port abgeleitet. Standard ist HTTPS; `scheme="http"`
-  muss ausdrücklich gesetzt werden.
+- Das Protokoll wird nicht mehr aus dem Port abgeleitet. Standard ist HTTPS; `scheme="http"` muss ausdrücklich gesetzt werden.
 - `connect()` validiert standardmäßig per `smgw-info` (abschaltbar mit `validate=False`).
 - Theben-MD5-Workaround für Digest Auth; TLS-Mindestversion 1.2.
 - `channels` verwendet das vom Gerät erwartete `obis`-Feld.
@@ -599,9 +569,7 @@ Die vollständige Historie steht in [CHANGELOG.md](CHANGELOG.md).
 
 ## Entwicklung mit uv
 
-Der Bibliothekscode liegt unter `src/smgw_theben_conexa/`; der Kompatibilitäts-Shim
-für den alten Import `conexa_client` liegt unter `src/conexa_client.py`. Tests,
-Beispiele und Dokumentation bleiben auf der obersten Ebene.
+Der Bibliothekscode liegt unter `src/smgw_theben_conexa/`; der Kompatibilitäts-Shim für den alten Import `conexa_client` liegt unter `src/conexa_client.py`. Tests, Beispiele und Dokumentation bleiben auf der obersten Ebene.
 
 ```bash
 uv sync --dev
@@ -613,9 +581,7 @@ uv build
 uv run twine check dist/*
 ```
 
-Die Tests laufen vollständig offline. HTTP-, Redirect-, Digest- und TLS-Szenarien werden
-gegen lokale Testserver mit eigenen Testzertifikaten geprüft; es werden keine echten
-Zählerdaten und keine Zugangsdaten benötigt.
+Die Tests laufen vollständig offline. HTTP-, Redirect-, Digest- und TLS-Szenarien werden gegen lokale Testserver mit eigenen Testzertifikaten geprüft; es werden keine echten Zählerdaten und keine Zugangsdaten benötigt.
 
 ### Veröffentlichen
 
@@ -625,15 +591,9 @@ Die Veröffentlichung läuft wie beim `clage_homeserver` über GitHub Actions un
 1. Einmalig im GitHub-Repository unter **Settings → Secrets and variables → Actions** das
    Secret `PYPI_API_TOKEN` mit einem PyPI-API-Token für dieses Projekt anlegen.
 2. Die Änderungen nach `main` pushen.
-3. In GitHub einen **Release** veröffentlichen (z. B. Tag `v0.2.0`). Erst dieses Event startet
-   [publish-to-pypi.yml](.github/workflows/publish-to-pypi.yml), baut Wheel und Sdist mit uv
-   und lädt sie zu PyPI hoch.
+3. In GitHub einen **Release** veröffentlichen (z. B. Tag `v0.2.0`). Erst dieses Event startet [publish-to-pypi.yml](.github/workflows/publish-to-pypi.yml), baut Wheel und Sdist mit uv und lädt sie zu PyPI hoch.
 
-Für einen Vorabtest gibt es [publish-to-test-pypi.yml](.github/workflows/publish-to-test-pypi.yml):
-Es reagiert auf Pushs in den Branch `dev` oder kann manuell per **workflow_dispatch** gestartet
-werden und benötigt das Secret `TEST_PYPI_API_TOKEN`. TestPyPI-Pakete werden mit
-`--index-url https://test.pypi.org/simple/ --extra-index-url https://pypi.org/simple/`
-installiert.
+Für einen Vorabtest gibt es [publish-to-test-pypi.yml](.github/workflows/publish-to-test-pypi.yml): Es reagiert auf Pushs in den Branch `dev` oder kann manuell per **workflow_dispatch** gestartet werden und benötigt das Secret `TEST_PYPI_API_TOKEN`. TestPyPI-Pakete werden mit `--index-url https://test.pypi.org/simple/ --extra-index-url https://pypi.org/simple/` installiert.
 
 Lokal prüfen, ohne zu veröffentlichen:
 
@@ -651,12 +611,8 @@ uv publish --token "$UV_PUBLISH_TOKEN"
 ## Dokumentation und Herkunft
 
 - [Schnittstellenbeschreibung IF_GW_CON](Docs/Schnittstellenbeschreibung_IF_GW_CON.md)
-- [Requests und Antworten](Docs/Requests-und-Antworten.md) – Arbeitsdokument zu
-  Live-Abruf, Zeiträumen, Backfill und den Antwortformen
-- Die Bibliothek führt Erkenntnisse aus frühen Python-Prototypen, der Home-Assistant-Theben-
-  Integration und dem nicht öffentlichen EnergyManager-C#-Client zusammen.
-- Die früheren Lern- und Debug-Skripte sind nicht mehr Bestandteil des Repositories; ihre
-  Erkenntnisse sind in Bibliothek und Tests eingeflossen.
+- [Requests und Antworten](Docs/Requests-und-Antworten.md) – Arbeitsdokument zu  Live-Abruf, Zeiträumen, Backfill und den Antwortformen
+- Die früheren Lern- und Debug-Skripte sind nicht mehr Bestandteil des Repositories; ihre Erkenntnisse sind in Bibliothek und Tests eingeflossen.
 
 ## Lizenz
 

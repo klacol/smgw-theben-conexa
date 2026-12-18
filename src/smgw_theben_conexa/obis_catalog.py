@@ -1,8 +1,6 @@
-"""Standard OBIS and medium code catalog from EnergyManager.
+"""Standard OBIS and medium code catalog
 
-The enum values and the electricity standard definitions are a faithful port of
-EnergyManager's ``Medium``, ``EnergyDirection``, ``ObisCodeType`` and
-``ObisCodeSeeder.GetStandardObisCodes()``. They are reference data and do not
+The enum values and the electricity standard definitions are reference data and do not
 restrict which OBIS codes the client accepts from a gateway.
 """
 
@@ -27,7 +25,7 @@ class Medium(IntEnum):
 
 
 class EnergyDirection(IntEnum):
-    """Energy-flow direction used by the EnergyManager catalog."""
+    """Energy-flow direction catalog"""
 
     CONSUMPTION = 1
     FEED_IN = 2
@@ -37,7 +35,7 @@ class EnergyDirection(IntEnum):
 
 
 class ObisCodeType(IntEnum):
-    """Semantic OBIS code categories used by the EnergyManager catalog."""
+    """Semantic OBIS code categories"""
 
     ENERGY_TOTAL_CONSUMPTION = 1
     ENERGY_TOTAL_FEED_IN = 2
@@ -75,7 +73,7 @@ MEDIUM_LABELS: MappingProxyType[Medium, str] = MappingProxyType(
 
 @dataclass(frozen=True, slots=True)
 class ObisCodeDefinition:
-    """One entry of the EnergyManager OBIS code catalog."""
+    """One entry of the OBIS code catalog."""
 
     obis_code: str
     short_code: str

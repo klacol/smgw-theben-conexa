@@ -1,4 +1,4 @@
-"""OBIS helpers ported from EnergyManager's ``ObisCodeService``.
+"""OBIS helpers
 
 The CONEXA JSON interface normally represents an OBIS code as twelve hex
 characters, for example ``0100010800ff`` (1.8.0 consumption). These helpers
@@ -36,7 +36,7 @@ def _parse_component(text: str, name: str, *, hexadecimal: bool = False) -> int:
 def _parse_f(text: str | None) -> int | None:
     if text is None:
         return None
-    # Same rule as EnergyManager: alphabetic digits mean hexadecimal, pure
+    # rules: alphabetic digits mean hexadecimal, pure
     # digits are decimal ("255" and "ff" both become 255).
     hexadecimal = any(character.isalpha() for character in text)
     return _parse_component(text, "f", hexadecimal=hexadecimal)
@@ -101,7 +101,7 @@ def parse_obis_code(
 ) -> ObisCodeParts:
     """Parse an OBIS string into its six groups.
 
-    Accepted forms mirror EnergyManager's ``ObisCodeService.TryParse``:
+    Accepted forms are::
 
     * twelve hex characters, e.g. ``0100010800ff`` (case-insensitive)
     * full OBIS notation, e.g. ``1-0:1.8.0*255`` or ``01-00:01.08.00*ff``
