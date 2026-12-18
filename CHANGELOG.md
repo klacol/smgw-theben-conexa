@@ -60,6 +60,7 @@ und dem EnergyManager-C#-Client zusammen.
 
 ### Changed
 
+- Python-Paket und `conexa_client`-Shim in das `src/`-Layout verschoben
 - HTTPS ist Standard und wird nicht mehr aus dem Port abgeleitet; `scheme="http"`
   muss ausdrücklich angegeben werden
 - TLS-Mindestversion 1.2; eigenes SSL-Context-Handling über einen `HTTPAdapter`

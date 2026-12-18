@@ -34,7 +34,7 @@ copied XSDs.
 
 ## Generated models
 
-`smgw_theben_conexa/vde2418/` is generated from `AR_2418-6.xsd` and its imports
+`src/smgw_theben_conexa/vde2418/` is generated from `AR_2418-6.xsd` and its imports
 with xsdata 26.12:
 
 ```bash

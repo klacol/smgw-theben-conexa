@@ -5,17 +5,17 @@
 The XSD files in `tests/schemas/vde2418/` are copies from the public TRuDI
 repository at commit `f5f0781479f3e46aa14da8749f7f5a0e0287184a`
 (`src/TRuDI.Models/Schemata/`). They were retrieved on 2026-12-18. The Python
-modules in `smgw_theben_conexa/vde2418/` were generated from those XSD files
+modules in `src/smgw_theben_conexa/vde2418/` were generated from those XSD files
 with xsdata 26.12. Each copied or generated file has a provenance header.
 
 The TRuDI source repository contains two license files:
 
 - [`MIT-Lizenz.txt`](https://bitbucket.org/dzgtrudi/trudi-public/src/master/MIT-Lizenz.txt):
   MIT License, Copyright (c) 2017 DZG Metering GmbH. A verbatim copy is bundled
-  as `smgw_theben_conexa/vde2418/LICENSE.TRuDI-MIT.txt`.
+  as `src/smgw_theben_conexa/vde2418/LICENSE.TRuDI-MIT.txt`.
 - [`Apache License.txt`](https://bitbucket.org/dzgtrudi/trudi-public/src/master/Apache%20License.txt):
   Apache License 2.0. A verbatim copy is bundled as
-  `smgw_theben_conexa/vde2418/LICENSE.TRuDI-Apache-2.0.txt`.
+  `src/smgw_theben_conexa/vde2418/LICENSE.TRuDI-Apache-2.0.txt`.
 
 The original schema headers remain unchanged below the provenance comments.
 `espi_derived.xsd` carries an additional original Apache License 2.0 notice
@@ -58,7 +58,7 @@ to the two TRuDI repository licenses; it does not replace the MIT/Apache-2.0
 headers of the copied XSD files.
 
 The notice is bundled verbatim as
-`smgw_theben_conexa/vde2418/LICENSE.TRuDI-Application.txt`:
+`src/smgw_theben_conexa/vde2418/LICENSE.TRuDI-Application.txt`:
 
 > Lizenz
 > Copyright (c) Arbeitskreis Bundesdisplay
@@ -77,7 +77,7 @@ The notice is bundled verbatim as
 - The wording was found in the installed `TRuDI.Backend.dll` and
   `TRuDI.Backend.exe`. The binary stores the notice in an HTML page; the
   archived file is the normalized plain-text version supplied by the user.
-- File: `smgw_theben_conexa/vde2418/LICENSE.TRuDI-Application.txt`
+- File: `src/smgw_theben_conexa/vde2418/LICENSE.TRuDI-Application.txt`
 - Size: 1181 bytes; UTF-8 without BOM; LF line endings; final newline
 - SHA-256 of the archived file:
   `99302b716e1009a7c63016a56ca882f7a4205a0825de53ea6633fbe4b6a70718`

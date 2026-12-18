@@ -72,10 +72,11 @@ dev = [
 
 [tool.setuptools]
 include-package-data = true
+package-dir = {"" = "src"}
 py-modules = ["conexa_client"]
 
 [tool.setuptools.packages.find]
-where = ["."]
+where = ["src"]
 include = ["smgw_theben_conexa*"]
 
 [tool.setuptools.package-data]
@@ -83,6 +84,7 @@ smgw_theben_conexa = ["py.typed", "vde2418/*.txt"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["src"]
 addopts = "-ra --strict-markers"
 filterwarnings = [
     "error",
@@ -92,7 +94,7 @@ filterwarnings = [
 [tool.coverage.run]
 branch = true
 source = ["smgw_theben_conexa"]
-omit = ["smgw_theben_conexa/vde2418/*"]
+omit = ["*/smgw_theben_conexa/vde2418/*"]
 
 [tool.coverage.report]
 show_missing = true
@@ -105,7 +107,7 @@ exclude_lines = [
 [tool.ruff]
 target-version = "py311"
 line-length = 100
-extend-exclude = ["legacy", "smgw_theben_conexa/vde2418"]
+extend-exclude = ["legacy", "src/smgw_theben_conexa/vde2418"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "SIM"]

@@ -457,7 +457,7 @@ Zusätzliche Client-Bausteine:
   getestet werden; mit den vorhandenen Konten ist er nicht erreichbar.
 - Die Abbildung von JSON auf VDE-AR-E-2418-6 (`UsagePoints`, `MeterReading`,
   `ReadingType`, `IntervalBlock`, `IntervalReading`, UOM-Mapping, Log-Einträge)
-  ist in `smgw_theben_conexa/vde.py` als optionaler Export implementiert.
+  ist in `src/smgw_theben_conexa/vde.py` als optionaler Export implementiert.
   TRuDis `HanAdapterJsonAdapter` dient dabei als Referenz; die eigenständige
   TAF-Berechnung von TRuDI ist nicht Bestandteil des Exports.
 - Sequenzielles Chunking und das Zusammenführen über mehrere 31-Tage-Fenster sind

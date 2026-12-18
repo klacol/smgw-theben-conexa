@@ -365,6 +365,7 @@ def test_status_word_mapping(raw: str, expected_fnn: str | None, expected_ptb: i
 def test_tru_di_application_license_snapshot_is_byte_exact() -> None:
     path = (
         Path(__file__).resolve().parents[1]
+        / "src"
         / "smgw_theben_conexa"
         / "vde2418"
         / "LICENSE.TRuDI-Application.txt"
