@@ -84,6 +84,9 @@ und dem EnergyManager-C#-Client zusammen.
 
 ### Fixed
 
+- Ping-Erreichbarkeit verlangt zusätzlich zum Exit-Code 0 eine echte Echo-Antwort mit
+  TTL-Wert; Windows meldet `Destination Host Unreachable` teils ebenfalls mit Code 0
+  (Issue #2)
 - Ungültige JSON-Antworten werden als Protokollfehler statt als Netzwerkfehler gemeldet
 - Fehlende Pflichtstrukturen in Antworten werden nicht mehr still als leere Objekte
   interpretiert

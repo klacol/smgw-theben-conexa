@@ -56,6 +56,10 @@ MAX_READING_RANGE = timedelta(days=31)
 DEFAULT_READING_LOOKBACK = timedelta(hours=24)
 MAX_LOG_COUNT = 1500
 
+# Windows ping can exit with 0 when its reply is "Destination Host Unreachable".
+# A real echo reply includes a TTL, independent of the Windows display language.
+_PING_REPLY_TTL = re.compile(r"\bttl\s*[=:]\s*\d+", re.IGNORECASE)
+
 _ALLOWED_LOG_PARAMETERS = {
     (False, False, False, False),
     (True, False, False, False),
@@ -672,9 +676,21 @@ class ConexaClient:
             logger.warning(message)
             return False, message
 
-        if result.returncode == 0:
+        output = "\n".join(
+            part
+            for part in (
+                getattr(result, "stdout", None),
+                getattr(result, "stderr", None),
+            )
+            if isinstance(part, str)
+        )
+        if result.returncode == 0 and _PING_REPLY_TTL.search(output):
             logger.info("Ping succeeded: %s is reachable", resolved_ip)
             return True, ""
+        if result.returncode == 0:
+            message = "Ping failed (return code 0; no successful echo reply in output)"
+            logger.warning(message)
+            return False, message
         message = f"Ping failed (return code {result.returncode})"
         logger.warning(message)
         return False, message

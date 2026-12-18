@@ -130,6 +130,9 @@ with ConexaClient(
 `connect()` führt standardmäßig einen ICMP-Ping aus (nur Warnung, kein Abbruch) und ruft
 `smgw-info` ab, um Zugangsdaten und Schnittstelle zu validieren. Mit
 `connect(check_ping=False, validate=False)` lässt sich nur die Session vorbereiten.
+Ein Exit-Code 0 des Ping-Befehls allein gilt nicht als erreichbar: Die Prüfung verlangt
+zusätzlich eine echte Echo-Antwort mit TTL-Wert, weil Windows auch bei
+`Destination Host Unreachable` teils Code 0 liefert.
 
 ### Verbindung über eine IP-Adresse
 
