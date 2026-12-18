@@ -20,25 +20,26 @@ class UnitInfo:
     symbol: str
     display_unit: str
     exponent_adjust: int = 0
+    vde_uom: int | None = None
 
 
-_UNIT_W = UnitInfo("W", "W")
-_UNIT_VAR = UnitInfo("var", "var")
+_UNIT_W = UnitInfo("W", "W", vde_uom=38)
+_UNIT_VAR = UnitInfo("var", "var", vde_uom=63)
 
 DLMS_UNITS: MappingProxyType[int, UnitInfo] = MappingProxyType(
     {
-        8: UnitInfo("°", "°"),
-        26: UnitInfo("J", "J"),  # reported by the official HA client library
+        8: UnitInfo("°", "°", vde_uom=9),
+        26: UnitInfo("J", "J", vde_uom=31),  # reported by the official HA client library
         27: _UNIT_W,
-        28: UnitInfo("VA", "VA"),
+        28: UnitInfo("VA", "VA", vde_uom=61),
         29: _UNIT_VAR,
-        30: UnitInfo("Wh", "kWh", -3),
-        31: UnitInfo("VAh", "kVAh", -3),
-        32: UnitInfo("varh", "kvarh", -3),
-        33: UnitInfo("A", "A"),
-        34: UnitInfo("J", "J"),  # Theben TRuDI adapter maps ePhysicalUnits.C to Joule
-        35: UnitInfo("V", "V"),
-        44: UnitInfo("Hz", "Hz"),
+        30: UnitInfo("Wh", "kWh", -3, vde_uom=72),
+        31: UnitInfo("VAh", "kVAh", -3, vde_uom=71),
+        32: UnitInfo("varh", "kvarh", -3, vde_uom=73),
+        33: UnitInfo("A", "A", vde_uom=5),
+        34: UnitInfo("J", "J", vde_uom=31),  # Theben TRuDI adapter maps ePhysicalUnits.C to Joule
+        35: UnitInfo("V", "V", vde_uom=29),
+        44: UnitInfo("Hz", "Hz", vde_uom=33),
     }
 )
 

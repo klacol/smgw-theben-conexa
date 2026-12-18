@@ -9,7 +9,7 @@ description = "Standalone Python client for Theben CONEXA 3.0 Smart Meter Gatewa
 readme = "README.md"
 requires-python = ">=3.11"
 license = "MIT"
-license-files = ["LICENSE"]
+license-files = ["LICENSE", "THIRD_PARTY_NOTICES.md"]
 authors = [{ name = "Klaus Aengenvoort" }]
 keywords = [
     "smgw",
@@ -44,6 +44,9 @@ httpx = [
 hello = [
     "rich>=14.0",
 ]
+vde = [
+    "xsdata>=26.12",
+]
 
 [project.scripts]
 hello-conexa = "smgw_theben_conexa.hello:main"
@@ -63,6 +66,8 @@ dev = [
     "rich>=14.0",
     "ruff>=0.11",
     "twine>=6.0",
+    "xmlschema>=4.0",
+    "xsdata>=26.12",
 ]
 
 [tool.setuptools]
@@ -74,7 +79,7 @@ where = ["."]
 include = ["smgw_theben_conexa*"]
 
 [tool.setuptools.package-data]
-smgw_theben_conexa = ["py.typed"]
+smgw_theben_conexa = ["py.typed", "vde2418/*.txt"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
@@ -87,6 +92,7 @@ filterwarnings = [
 [tool.coverage.run]
 branch = true
 source = ["smgw_theben_conexa"]
+omit = ["smgw_theben_conexa/vde2418/*"]
 
 [tool.coverage.report]
 show_missing = true
@@ -99,7 +105,7 @@ exclude_lines = [
 [tool.ruff]
 target-version = "py311"
 line-length = 100
-extend-exclude = ["legacy"]
+extend-exclude = ["legacy", "smgw_theben_conexa/vde2418"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "SIM"]

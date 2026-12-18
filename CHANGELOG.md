@@ -46,6 +46,11 @@ und dem EnergyManager-C#-Client zusammen.
 - `HelloConexa` zeigt ein Zeitprofil je Methode und den Gateway-/Client-Anteil an
 - Arbeitsdokument [Requests und Antworten](Docs/Requests-und-Antworten.md) mit
   JSON-Request-/Response-Beispielen, Zeitraumregeln und dem COSEM-/XML-Pfad
+- Optionaler VDE-AR-E-2418-6-Export (`build_vde_usage_points`, `render_vde_xml`,
+  `to_vde_xml`) aus den vorhandenen Gateway-Modellen; aus dem TRuDI-XSD generierte
+  Python-Klassen und XSD-validierte Tests
+- Herkunfts- und Lizenzhinweise in den kopierten XSD-Dateien und generierten
+  VDE-Modellen
 - Umfangreiche Offline-Test-Suite inkl. lokaler HTTP-, Redirect-, Digest- und
   TLS-/TOFU-Testserver
 

@@ -48,6 +48,14 @@ uv add "smgw-theben-conexa[httpx]"
 pip install "smgw-theben-conexa[httpx]"
 ```
 
+Für den VDE-AR-E-2418-6-Export (optional):
+
+```bash
+uv add "smgw-theben-conexa[vde]"
+# oder
+pip install "smgw-theben-conexa[vde]"
+```
+
 ## HelloConexa
 
 `HelloConexa` liest alle konfigurierten Zugangsdaten nacheinander aus (keine parallelen
@@ -431,6 +439,40 @@ lookup_obis_code("1.8.0", medium=Medium.HEAT)  # None (kein Standard-Eintrag)
   und Wasser sind als Medium vorhanden, aber nicht mit eigenen Standardeinträgen befüllt.
   Die drei EnergyManager-internen `99.x`-Pseudo-Codes sind bewusst nicht Teil dieses
   allgemeinen Katalogs.
+
+### VDE-AR-E-2418-6-Export
+
+Die optionale Erweiterung `smgw-theben-conexa[vde]` wandelt vorhandene Gateway-Modelle
+in die VDE-AR-E-2418-6-Objekte um. Die Klassen sind aus dem TRuDI-XSD generiert
+(`xsdata`, zusätzliche Laufzeitabhängigkeit). Die Umwandlung orientiert sich am
+`HanAdapterJsonAdapter` von TRuDI: JSON-Abrufe bleiben der Ursprung, VDE-Objektmodell
+und XML entstehen im Client.
+
+```python
+from smgw_theben_conexa import to_vde_xml
+
+xml = to_vde_xml(
+    smgw_info=client.gateway_info,
+    usage_point=usage_point,
+    usage_point_info=details,
+    readings=readings,           # list[ChannelReadings] für denselben Zeitraum
+    logs=log_entries,            # optional
+    database="origin",
+)
+```
+
+Alternativ liefern `build_vde_usage_points(...)` und `render_vde_xml(document)` die
+Objekt- und XML-Stufe getrennt. Der Export enthält `UsagePoints`, `MeterReading`,
+`ReadingType`, `IntervalBlock`, `IntervalReading`, `LogEntry` sowie SMGW-/Zertifikats-
+und Tarifrahmendaten. Er ist als Datenexport gedacht; die TAF-Auswertung von TRuDI
+(z. B. TAF-2-Berechnungen) wird nicht nachgebildet.
+
+Die XSD-Prüfdateien und die generierten Module tragen einen Herkunftskopf mit
+Quell-URL, Abrufdatum und Quell-Lizenz. Die Einordnung der unterschiedlichen
+Lizenzhinweise steht in [tests/schemas/vde2418/README.md](tests/schemas/vde2418/README.md).
+Der vollständige TRuDI-Lizenztext (Copyright (c) Arbeitskreis Bundesdisplay) und
+die Hinweise zu EnergyOS/NAESB stehen in
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 ### Log
 

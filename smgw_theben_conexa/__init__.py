@@ -112,10 +112,20 @@ _ASYNC_EXPORTS = {
     "create_async_clients_from_env",
 }
 
+_VDE_EXPORTS = {
+    "build_vde_usage_points",
+    "render_vde_xml",
+    "to_vde_xml",
+}
+
 
 def __getattr__(name: str) -> Any:
     if name in _ASYNC_EXPORTS:
         from . import async_client
 
         return getattr(async_client, name)
+    if name in _VDE_EXPORTS:
+        from . import vde
+
+        return getattr(vde, name)
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

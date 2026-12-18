@@ -452,10 +452,11 @@ Zusätzliche Client-Bausteine:
 
 - Ein COSEM-/XML-Modus (`getdata`) muss mit einem dafür freigeschalteten Zugang
   getestet werden; mit den vorhandenen Konten ist er nicht erreichbar.
-- Die vollständige semantische Abbildung von JSON auf VDE-AR-E-2418-6
-  (`MeterReading`, `ReadingType`, `IntervalBlock`, `IntervalReading`, UOM-Mapping)
-  ist noch nicht implementiert. TRuDis `HanAdapterJsonAdapter` ist dafür die
-  Referenz.
+- Die Abbildung von JSON auf VDE-AR-E-2418-6 (`UsagePoints`, `MeterReading`,
+  `ReadingType`, `IntervalBlock`, `IntervalReading`, UOM-Mapping, Log-Einträge)
+  ist in `smgw_theben_conexa/vde.py` als optionaler Export implementiert.
+  TRuDis `HanAdapterJsonAdapter` dient dabei als Referenz; die eigenständige
+  TAF-Berechnung von TRuDI ist nicht Bestandteil des Exports.
 - Der Streaming-Backfill (`iter_history`, Chunking, Checkpoint, Resume, Retry,
   Fortschritt) ist konzeptionell beschrieben, aber noch nicht als Bibliotheks-API
   umgesetzt.
