@@ -34,6 +34,12 @@ und dem EnergyManager-C#-Client zusammen.
   `ObisCodeParts` (Port aus dem EnergyManager `ObisCodeService`)
 - Medium-/OBIS-Katalog `Medium`, `EnergyDirection`, `ObisCodeType`,
   `OBIS_CODE_DEFINITIONS` und `lookup_obis_code()` aus dem EnergyManager-Seeder
+- `scale_reading()`, `display_unit_name()`, `dlms_unit_name()` und `Reading.scaled_value()`
+  für exakte Decimal-Skalierung und VDE-AR-E-2418-6/TRuDI-Einheiten
+- `HelloConexa`-Konsolenclient (`hello-conexa`) mit Rich-Tabellen, TAF-7-Bevorzugung,
+  Kontenzusammenführung und deutscher Zahlenformatierung
+- OBIS-Parser akzeptiert COSEM-Logical-Names mit Zählersuffix
+  (`0100010800ff.<meter>.sm`)
 - Umfangreiche Offline-Test-Suite inkl. lokaler HTTP-, Redirect-, Digest- und
   TLS-/TOFU-Testserver
 
@@ -54,6 +60,8 @@ und dem EnergyManager-C#-Client zusammen.
 - HTTP 401 wird als `ConexaAuthenticationError` gemeldet
 - Zertifikatspins werden im Benutzerprofil statt im Arbeitsverzeichnis abgelegt
 - Der alte Import `from conexa_client import ...` bleibt als Shim erhalten
+- Nicht beschreibbarer Standard-TOFU-Ordner fällt auf `.smgw-theben-conexa/` im
+  Arbeitsverzeichnis und danach auf das temporäre Verzeichnis zurück
 
 ### Fixed
 

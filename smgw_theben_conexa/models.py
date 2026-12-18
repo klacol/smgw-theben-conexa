@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
+from decimal import Decimal
 from enum import Enum, StrEnum
 from typing import Any
 
@@ -178,6 +179,13 @@ class Reading:
     smgw_status: str
     owner_number: str
     signature: str | None = None
+
+    def scaled_value(self, scaler: int | str, *, unit_code: int | str | None = None) -> Decimal:
+        """Return this reading's value with scaler and optional display unit applied."""
+
+        from .measurement import scale_reading
+
+        return scale_reading(self.value, scaler, unit_code=unit_code)
 
 
 @dataclass

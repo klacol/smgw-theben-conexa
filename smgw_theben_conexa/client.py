@@ -12,6 +12,7 @@ import socket
 import ssl
 import subprocess
 import sys
+import tempfile
 from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -84,9 +85,27 @@ def _utcnow() -> datetime:
 def _default_state_dir() -> Path:
     """Return the per-user directory used for the pinned gateway certificate."""
 
+    candidates = _state_dir_candidates()
+    if len(candidates) == 1:  # explicit SMGW_THEBEN_CONEXA_STATE_DIR
+        return candidates[0]
+    for candidate in candidates:
+        if _ensure_state_dir(candidate):
+            return candidate
+    return candidates[0]
+
+
+def _state_dir_candidates() -> list[Path]:
+    """Return preferred and fallback locations for the TOFU pin.
+
+    The platform-specific user directory stays the first choice. If Python is
+    not allowed to write there (for example in a restricted runtime), the
+    client falls back to a hidden directory in the current working directory
+    and finally to the temporary directory.
+    """
+
     override = os.getenv("SMGW_THEBEN_CONEXA_STATE_DIR")
     if override:
-        return Path(override).expanduser()
+        return [Path(override).expanduser()]
 
     if os.name == "nt":
         base = os.getenv("LOCALAPPDATA") or str(Path.home() / "AppData" / "Local")
@@ -94,7 +113,31 @@ def _default_state_dir() -> Path:
         base = str(Path.home() / "Library" / "Application Support")
     else:
         base = os.getenv("XDG_STATE_HOME") or str(Path.home() / ".local" / "state")
-    return Path(base) / "smgw-theben-conexa"
+
+    preferred = Path(base) / "smgw-theben-conexa"
+    candidates = [
+        preferred,
+        Path.cwd() / ".smgw-theben-conexa",
+        Path(tempfile.gettempdir()) / "smgw-theben-conexa",
+    ]
+    result: list[Path] = []
+    for candidate in candidates:
+        if candidate not in result:
+            result.append(candidate)
+    return result
+
+
+def _ensure_state_dir(path: Path) -> bool:
+    """Create a state directory if needed and verify that it is writable."""
+
+    try:
+        path.mkdir(parents=True, exist_ok=True)
+        probe = path / f".write-probe-{os.getpid()}"
+        probe.write_text("", encoding="ascii")
+        probe.unlink()
+    except OSError:
+        return False
+    return True
 
 
 def _safe_filename_part(value: str) -> str:

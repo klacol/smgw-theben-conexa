@@ -910,6 +910,9 @@ dependencies = [
 ]
 
 [package.optional-dependencies]
+hello = [
+    { name = "rich" },
+]
 httpx = [
     { name = "httpx" },
 ]
@@ -920,6 +923,7 @@ dev = [
     { name = "httpx" },
     { name = "pytest" },
     { name = "pytest-cov" },
+    { name = "rich" },
     { name = "ruff" },
     { name = "twine" },
 ]
@@ -929,8 +933,9 @@ requires-dist = [
     { name = "httpx", marker = "extra == 'httpx'", specifier = ">=0.28" },
     { name = "python-dotenv", specifier = ">=1.0.0" },
     { name = "requests", specifier = ">=2.32.0" },
+    { name = "rich", marker = "extra == 'hello'", specifier = ">=14.0" },
 ]
-provides-extras = ["httpx"]
+provides-extras = ["httpx", "hello"]
 
 [package.metadata.requires-dev]
 dev = [
@@ -938,6 +943,7 @@ dev = [
     { name = "httpx", specifier = ">=0.28" },
     { name = "pytest", specifier = ">=8.3" },
     { name = "pytest-cov", specifier = ">=6.0" },
+    { name = "rich", specifier = ">=14.0" },
     { name = "ruff", specifier = ">=0.11" },
     { name = "twine", specifier = ">=6.0" },
 ]

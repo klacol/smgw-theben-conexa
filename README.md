@@ -23,6 +23,7 @@ Home-Assistant-Integration nutzbar.
   24-Stunden-Default für Readings und lokale Prüfung des 31-Tage-Limits
 - `python-dotenv`-Unterstützung für `CONEXA_*`-Variablen
 - Optionaler **Async-Client auf Basis von httpx** für asyncio und Home-Assistant-Anwendungen
+- **HelloConexa**-Konsolenclient mit Rich-Tabellen, Scaler-Umrechnung und Einheitenanzeige
 - Python 3.11+ und `py.typed`
 
 ## Installation
@@ -46,6 +47,31 @@ uv add "smgw-theben-conexa[httpx]"
 # oder
 pip install "smgw-theben-conexa[httpx]"
 ```
+
+## HelloConexa
+
+`HelloConexa` liest alle konfigurierten Zugangsdaten nacheinander aus (keine parallelen
+Anfragen), wählt pro Zähler den bevorzugten TAF, skaliert die Rohwerte mit `Decimal` und
+zeigt die letzten Messwerte gruppiert nach Zähler in der Konsole an. Es werden nur lesende
+Endpunkte aufgerufen.
+
+```bash
+# im Repository mit den Entwicklungsabhängigkeiten
+uv run hello-conexa
+# oder direkt über das Skript
+uv run python hello_conexa.py
+
+# als installiertes Paket mit dem optionalen Extra
+uv pip install "smgw-theben-conexa[hello]"
+hello-conexa
+```
+
+Die Ausgabe enthält Gateway-ID, Firmware, Zähler, verbundene Konten und je Messwert:
+OBIS-Kurz- und Hexform, Klartextname aus dem OBIS-Katalog, skalierten Wert mit Einheit,
+Erfassungszeit, TAF und die beteiligten Konten. Bekannte Energieeinheiten werden von
+Wh/VAh/varh in kWh/kVAh/kvarh umgerechnet (z. B. Rohwert `12345678`, Scaler `-1`,
+Einheitencode `30` → `1.234,5678 kWh`). Fehler eines Kontos werden gesammelt angezeigt,
+die übrigen Konten laufen weiter.
 
 ## Schnellstart
 
@@ -130,6 +156,11 @@ und anschließend in einem benutzerspezifischen Verzeichnis gespeichert:
 
 Der Speicherort kann per Umgebungsvariable `SMGW_THEBEN_CONEXA_STATE_DIR` oder Argument
 `cert_file=` geändert werden.
+
+Ist der plattformspezifische Standardordner für den laufenden Python-Prozess nicht
+beschreibbar, probiert die Bibliothek automatisch `.smgw-theben-conexa/` im aktuellen
+Arbeitsverzeichnis und danach das temporäre Verzeichnis. Ein explizit gesetzter
+`SMGW_THEBEN_CONEXA_STATE_DIR` wird nicht ersetzt; dort muss Schreibzugriff bestehen.
 
 Vor der ersten Freigabe den Fingerprint mit den Angaben des Geräts/Netzbetreibers
 vergleichen:
@@ -309,6 +340,27 @@ A-B:C.D.E*F-Notation, die Kurzform C.D.E (A=1, B=0, F=255 als Default) sowie die
 historische A.C.D.E-Notation. Leerraum wird ignoriert. Ungültige Längen, Zeichen oder
 Werte außerhalb 0–255 lösen `ValueError` aus; `obis_from_bytes()` verlangt genau sechs
 Bytes.
+
+### Messwerte skalieren und Einheiten
+
+Die Rohwerte vom Gateway werden durch `Channel.scaler` (Zehnerpotenz) und
+`Channel.unit` (DLMS-Einheitencode) interpretiert. Die Zuordnung folgt dem Theben-Adapter
+für VDE-AR-E 2418-6/TRuDI; Energie wird in der Anzeige auf kWh-Größen umgerechnet:
+
+```python
+from decimal import Decimal
+from smgw_theben_conexa import display_unit_name, dlms_unit_name, scale_reading
+
+raw = scale_reading("12345678", "-1")                         # Decimal('1234567.8') in Wh
+display = scale_reading("12345678", "-1", unit_code="30")   # Decimal('1234.5678') in kWh
+display_unit_name("30")                                      # 'kWh'
+dlms_unit_name("30")                                         # 'Wh'
+```
+
+`Reading.scaled_value("-1", unit_code="30")` führt dieselbe Umrechnung direkt auf einem
+Messwert aus. Erkannt werden u. a. `30`→Wh/kWh, `27`→W, `31`→VAh/kVAh, `32`→varh/kvarh,
+`33`→A, `35`→V und `44`→Hz. Unbekannte Einheitencodes werden nicht geraten, sondern
+bleiben als `Code <n>` sichtbar.
 
 ### Medium- und OBIS-Codelisten
 

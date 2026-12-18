@@ -12,6 +12,7 @@ pytest-of-*/
 .coverage
 htmlcov/
 .ruff_cache/
+.smgw-theben-conexa/
 
 # Packaging / build
 build/

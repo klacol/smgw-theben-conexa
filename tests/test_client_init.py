@@ -9,6 +9,7 @@ from pathlib import Path
 import pytest
 
 from smgw_theben_conexa import __version__
+from smgw_theben_conexa import client as client_module
 from smgw_theben_conexa._transport import TLSAdapter
 from smgw_theben_conexa.auth import ThebenDigestAuth
 from smgw_theben_conexa.client import ConexaClient
@@ -28,7 +29,7 @@ def test_defaults() -> None:
     assert client.user_id is None
     assert client.cert_file is not None
     assert client.cert_file.name == "gateway.example_public_cert.pem"
-    assert client.cert_file.parent.name == "smgw-theben-conexa"
+    assert client.cert_file.parent.name in {"smgw-theben-conexa", ".smgw-theben-conexa"}
 
 
 def test_state_directory_can_be_overridden(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
@@ -37,6 +38,22 @@ def test_state_directory_can_be_overridden(monkeypatch: pytest.MonkeyPatch, tmp_
     client = ConexaClient("gateway.example")
 
     assert client.cert_file == tmp_path / "gateway.example_public_cert.pem"
+
+
+def test_unwritable_state_directory_uses_writable_fallback(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    blocked = tmp_path / "blocked"
+    blocked.write_text("a file where a directory is expected", encoding="ascii")
+    fallback = tmp_path / "fallback"
+    monkeypatch.setattr(
+        client_module,
+        "_state_dir_candidates",
+        lambda: [blocked, fallback],
+    )
+
+    assert client_module._default_state_dir() == fallback
+    assert fallback.is_dir()
 
 
 def test_explicit_certificate_path_is_preserved(tmp_path: Path) -> None:

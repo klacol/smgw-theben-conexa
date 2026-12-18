@@ -12,6 +12,13 @@ from .exceptions import (
     ConexaNetworkError,
     ConexaProtocolError,
 )
+from .measurement import (
+    DLMS_UNITS,
+    UnitInfo,
+    display_unit_name,
+    dlms_unit_name,
+    scale_reading,
+)
 from .models import (
     BillingPeriod,
     Certificate,
@@ -60,6 +67,7 @@ __all__ = [
     "ConexaNetworkError",
     "ConexaProtocolError",
     "DatabaseType",
+    "DLMS_UNITS",
     "EnergyDirection",
     "FirmwareInfo",
     "LogEntry",
@@ -75,17 +83,21 @@ __all__ = [
     "Reading",
     "SmgwInfo",
     "ThebenDigestAuth",
+    "UnitInfo",
     "UsagePoint",
     "UsagePointInfo",
     "__version__",
     "create_client_from_env",
     "create_clients_from_env",
+    "dlms_unit_name",
+    "display_unit_name",
     "group_usage_points_by_meter",
     "lookup_obis_code",
     "medium_from_obis_code",
     "obis_from_bytes",
     "obis_to_bytes",
     "parse_obis_code",
+    "scale_reading",
     "select_active_usage_points",
     "select_preferred_usage_points",
 ]

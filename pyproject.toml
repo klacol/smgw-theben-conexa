@@ -41,6 +41,12 @@ dependencies = [
 httpx = [
     "httpx>=0.28",
 ]
+hello = [
+    "rich>=14.0",
+]
+
+[project.scripts]
+hello-conexa = "smgw_theben_conexa.hello:main"
 
 [project.urls]
 Homepage = "https://github.com/klacol/smgw-theben-conexa"
@@ -54,6 +60,7 @@ dev = [
     "httpx>=0.28",
     "pytest>=8.3",
     "pytest-cov>=6.0",
+    "rich>=14.0",
     "ruff>=0.11",
     "twine>=6.0",
 ]

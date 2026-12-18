@@ -139,6 +139,22 @@ def test_hex_string_to_bytes_and_back_roundtrip(value: str) -> None:
     assert obis_from_bytes(memoryview(raw)) == value
 
 
+@pytest.mark.parametrize(
+    "value",
+    [
+        "0100010800ff.0551010038180402.sm",
+        "0100010800FF.1test000000001.sm",
+        "0100020800ff.1lgz0067285558.sm",
+    ],
+)
+def test_cosem_logical_name_with_meter_suffix_parses_obis_prefix(value: str) -> None:
+    parts = parse_obis_code(value)
+
+    assert parts.to_hex_string() in {"0100010800ff", "0100020800ff"}
+    assert parts.f == 255
+    assert obis_to_bytes(value) == parts.to_bytes()
+
+
 def test_parts_from_bytes_and_to_short_string() -> None:
     parts = ObisCodeParts.from_bytes(bytes.fromhex("0100020800ff"))
 

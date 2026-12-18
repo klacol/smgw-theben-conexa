@@ -127,6 +127,14 @@ def parse_obis_code(
     if not compact:
         raise ValueError("OBIS code must not be empty")
 
+    # COSEM logical names append the meter identity, e.g.
+    # "0100010800ff.1lgz0067285558.sm". The OBIS part is the leading
+    # twelve hex characters; the suffix identifies the meter.
+    if "." in compact:
+        prefix, _, suffix = compact.partition(".")
+        if suffix and _HEX_OBIS.fullmatch(prefix):
+            compact = prefix
+
     if _HEX_OBIS.fullmatch(compact):
         return ObisCodeParts.from_bytes(bytes.fromhex(compact))
 
