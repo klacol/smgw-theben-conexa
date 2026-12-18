@@ -19,6 +19,8 @@ SERVER_KEY = str(CERT_DIR / "server.key")
 WRONG_CERT = CERT_DIR / "wrong.pem"
 DNS_ONLY_CERT = str(CERT_DIR / "dns-only.pem")
 DNS_ONLY_KEY = str(CERT_DIR / "dns-only.key")
+MULTI_SAN_CERT = str(CERT_DIR / "multi-san.pem")
+MULTI_SAN_KEY = str(CERT_DIR / "multi-san.key")
 
 
 def _responder(record: dict[str, Any]) -> tuple[int, Any, Any]:
@@ -33,6 +35,10 @@ def _https_server() -> GatewayServer:
 
 def _https_server_with_dns_only_certificate() -> GatewayServer:
     return GatewayServer(_responder, tls_cert=DNS_ONLY_CERT, tls_key=DNS_ONLY_KEY)
+
+
+def _https_server_with_multi_san_certificate() -> GatewayServer:
+    return GatewayServer(_responder, tls_cert=MULTI_SAN_CERT, tls_key=MULTI_SAN_KEY)
 
 
 def test_https_tofu_download_pin_and_validated_request(tmp_path: Path) -> None:
@@ -142,10 +148,26 @@ def test_server_hostname_verifies_dns_name_when_connecting_via_ip(tmp_path: Path
         assert client.get_gateway_info().smgw_id == "ETHE-TEST-0001"
 
 
-def test_dns_only_certificate_fails_without_server_hostname(tmp_path: Path) -> None:
+def test_dns_only_certificate_auto_infers_unique_server_hostname(tmp_path: Path) -> None:
     pin = tmp_path / "gateway-pin.pem"
     with (
         _https_server_with_dns_only_certificate() as server,
+        ConexaClient(
+            "127.0.0.1",
+            port=server.port,
+            cert_file=pin,
+            timeout=5,
+        ) as client,
+    ):
+        assert client.connect(check_ping=False) is True
+        assert client.server_hostname == "localhost"
+        assert client.get_gateway_info().smgw_id == "ETHE-TEST-0001"
+
+
+def test_multiple_dns_sans_require_explicit_server_hostname(tmp_path: Path) -> None:
+    pin = tmp_path / "gateway-pin.pem"
+    with (
+        _https_server_with_multi_san_certificate() as server,
         ConexaClient(
             "127.0.0.1",
             port=server.port,
@@ -158,7 +180,38 @@ def test_dns_only_certificate_fails_without_server_hostname(tmp_path: Path) -> N
 
     assert "TLS verification failed" in str(caught.value)
     assert "server_hostname" in str(caught.value)
+    assert client.server_hostname is None
     assert client.is_connected is False
+
+    with (
+        _https_server_with_multi_san_certificate() as server,
+        ConexaClient(
+            "127.0.0.1",
+            port=server.port,
+            cert_file=pin,
+            timeout=5,
+            server_hostname="localhost",
+        ) as client,
+    ):
+        assert client.connect(check_ping=False) is True
+
+
+def test_certificate_san_parser_returns_dns_names_and_tolerates_bad_files(
+    tmp_path: Path,
+) -> None:
+    from smgw_theben_conexa.client import _certificate_dns_sans, _is_ip_address
+
+    assert _certificate_dns_sans(CERT_DIR / "server.pem") == ["localhost"]
+    assert _certificate_dns_sans(CERT_DIR / "multi-san.pem") == [
+        "localhost",
+        "alt.localhost",
+    ]
+    broken = tmp_path / "broken.pem"
+    broken.write_text("not a certificate", encoding="ascii")
+    assert _certificate_dns_sans(broken) == []
+    assert _is_ip_address("192.0.2.1") is True
+    assert _is_ip_address("::1") is True
+    assert _is_ip_address("gateway.example") is False
 
 
 def test_certificate_fingerprint_none_without_pin(tmp_path: Path) -> None:

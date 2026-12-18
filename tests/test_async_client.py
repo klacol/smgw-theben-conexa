@@ -32,6 +32,8 @@ from tests.test_digest_integration import (
 from tests.test_tls_integration import (
     DNS_ONLY_CERT,
     DNS_ONLY_KEY,
+    MULTI_SAN_CERT,
+    MULTI_SAN_KEY,
 )
 from tests.test_tls_integration import _responder as tls_responder
 
@@ -152,7 +154,7 @@ def test_async_httpx_server_hostname_with_dns_only_certificate(tmp_path: Path) -
     asyncio.run(scenario())
 
 
-def test_async_httpx_dns_only_certificate_fails_without_server_hostname(
+def test_async_httpx_dns_only_certificate_auto_infers_server_hostname(
     tmp_path: Path,
 ) -> None:
     pin = tmp_path / "pin.pem"
@@ -165,10 +167,30 @@ def test_async_httpx_dns_only_certificate_fails_without_server_hostname(
                 cert_file=pin,
                 timeout=5,
             ) as client:
+                assert await client.connect(check_ping=False) is True
+                assert client.server_hostname == "localhost"
+                assert (await client.get_gateway_info()).smgw_id == "ETHE-TEST-0001"
+
+    asyncio.run(scenario())
+
+
+def test_async_httpx_multiple_san_requires_explicit_server_hostname(
+    tmp_path: Path,
+) -> None:
+    pin = tmp_path / "pin.pem"
+
+    async def scenario() -> None:
+        with GatewayServer(tls_responder, tls_cert=MULTI_SAN_CERT, tls_key=MULTI_SAN_KEY) as server:
+            async with AsyncConexaClient(
+                "127.0.0.1",
+                port=server.port,
+                cert_file=pin,
+                timeout=5,
+            ) as client:
                 with pytest.raises(ConexaNetworkError) as caught:
                     await client.connect(check_ping=False)
                 assert "TLS verification failed" in str(caught.value)
-                assert client.is_connected is False
+                assert client.server_hostname is None
 
     asyncio.run(scenario())
 

@@ -190,6 +190,7 @@ class AsyncConexaClient(ConexaClient):
 
         if self.scheme == "https":
             await asyncio.to_thread(self.download_certificate)
+            self._infer_server_hostname_from_certificate()
             if self.verify_ssl:
                 self.session.verify = str(self.cert_file)
             else:

@@ -50,8 +50,10 @@ pip install "smgw-theben-conexa[httpx]"
 ## Schnellstart
 
 Für die TLS-Prüfung muss der verwendete Hostname zum Zertifikat passen. Die CONEXA-Geräte
-haben in der Regel einen SAN-Namen wie `ethe0300186023.sm`. Diesen Namen verwenden und im
-DNS bzw. in der lokalen Hosts-Datei auf die Gateway-IP zeigen lassen.
+haben in der Regel einen SAN-Namen wie `ethe0300186023.sm`. Dieser kann als Hostname
+verwendet und per DNS/Hosts auf die Gateway-IP gezeigt werden. Alternativ genügt die
+Gateway-IP: Bei einer einzelnen DNS-SAN liest die Bibliothek den Namen aus dem gepinnten
+Zertifikat und verwendet ihn automatisch für SNI und Hostnamenprüfung.
 
 ```python
 from smgw_theben_conexa import ConexaClient
@@ -88,7 +90,18 @@ with ConexaClient(
 
 Wenn das Gateway nur per IP erreichbar ist und der SAN-Name nicht im DNS/Hosts steht, kann
 die TCP-Verbindung zur IP aufgebaut und das Zertifikat trotzdem gegen den SAN-Namen geprüft
-werden:
+werden. Bei genau einem DNS-SAN geschieht das automatisch:
+
+```python
+client = ConexaClient(
+    ip_address="192.0.2.10",  # SAN ethe0300186023.sm wird aus dem Pin gelesen
+    username="ihr-benutzername",
+    password="ihr-passwort",
+)
+```
+
+Ein expliziter Wert ist nur nötig, wenn das Zertifikat mehrere DNS-SANs enthält (dann wird
+bewusst kein Name geraten) oder wenn ein bestimmter Name erzwungen werden soll:
 
 ```python
 client = ConexaClient(
@@ -100,8 +113,8 @@ client = ConexaClient(
 ```
 
 `server_hostname` wird als SNI gesendet und für die Hostnamenprüfung des Zertifikats
-verwendet. Ohne den Parameter würde in diesem Beispiel die IP gegen das Zertifikat geprüft
-und die TLS-Verbindung korrekt abgelehnt.
+verwendet. Eine DNS-Auflösung des SAN-Namens ist dafür nicht nötig – und im Heimnetz häufig
+auch nicht vorhanden. Der Name stammt aus dem gepinnten Zertifikat, nicht aus PTR-/A-Records.
 
 ### Zertifikat und TOFU
 
@@ -202,8 +215,9 @@ finally:
 ```
 
 Die minimale [`.env.example`](.env.example) zeigt die Struktur mit zwei nummerierten
-Zugangsdatenpaaren. Wird `CONEXA_IP_ADDRESS` als IP gesetzt und weicht der Zertifikatsname
-ab, muss zusätzlich `CONEXA_SERVER_HOSTNAME=<SAN-Name>` in die `.env`.
+Zugangsdatenpaaren. Bei einer IP-Verbindung mit eindeutigem DNS-SAN wird der TLS-Name
+automatisch aus dem gepinnten Zertifikat übernommen. `CONEXA_SERVER_HOSTNAME=<SAN-Name>`
+ist nur der optionale Override, etwa bei mehreren DNS-SANs.
 
 Bestehende Prozessumgebungsvariablen haben Vorrang vor Einträgen in `.env`.
 Ein einzelnes unnummeriertes Paar `CONEXA_USERNAME`/`CONEXA_PASSWORD` funktioniert weiterhin

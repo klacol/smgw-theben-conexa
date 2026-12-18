@@ -21,6 +21,8 @@ und dem EnergyManager-C#-Client zusammen.
 - `UsagePointInfo.channels()` für dynamische, typisierte OBIS-Kanäle mit Scaler/Einheit
 - `server_hostname` und `CONEXA_SERVER_HOSTNAME`: TLS-Prüfung gegen den SAN-Namen bei
   Verbindung über eine IP-Adresse
+- Automatische Ableitung des TLS-Server-Namens aus dem Zertifikat bei IP-Verbindungen mit
+  genau einem DNS-SAN; expliziter Override bleibt verfügbar
 - `create_clients_from_env()` und nummerierte Zugangsdatenpaare
   (`CONEXA_USERNAME1`/`CONEXA_PASSWORD1`, ...), z. B. für getrennte Bezugs-/Einspeisungskonten
 - Optionaler `AsyncConexaClient` auf Basis von `httpx.AsyncClient` (Extra `[httpx]`) mit

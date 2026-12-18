@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import ipaddress
 import logging
 import os
 import platform
@@ -104,6 +105,31 @@ def _host_for_url(host: str) -> str:
     if ":" in host and not host.startswith("["):
         return f"[{host}]"
     return host
+
+
+def _is_ip_address(value: str) -> bool:
+    try:
+        ipaddress.ip_address(value)
+    except ValueError:
+        return False
+    return True
+
+
+def _certificate_dns_sans(cert_file: Path) -> list[str]:
+    """Return DNS subjectAltNames from a PEM certificate using CPython's decoder."""
+
+    decode = getattr(getattr(ssl, "_ssl", None), "_test_decode_cert", None)
+    if decode is None:  # pragma: no cover - CPython always provides it
+        return []
+    try:
+        decoded = decode(os.fspath(cert_file))
+    except (OSError, ValueError, ssl.SSLError):
+        return []
+    result: list[str] = []
+    for entry in decoded.get("subjectAltName", ()):
+        if len(entry) == 2 and entry[0] == "DNS" and isinstance(entry[1], str):
+            result.append(entry[1])
+    return result
 
 
 def _text(value: Mapping[str, Any], key: str, default: str = "") -> str:
@@ -484,6 +510,7 @@ class ConexaClient:
             server_hostname = server_hostname.strip()
             if not server_hostname:
                 raise ValueError("server_hostname must not be empty")
+        self._explicit_server_hostname = server_hostname is not None
         self.server_hostname = server_hostname
         self.base_url = f"{self.scheme}://{_host_for_url(self.ip_address)}:{self.port}"
 
@@ -509,6 +536,16 @@ class ConexaClient:
         if username is not None and password is not None:
             self.session.auth = ThebenDigestAuth(username, password)
 
+        self._mount_tls_adapter()
+
+        self.user_id: str | None = None
+        self.is_connected = False
+        self.gateway_info: SmgwInfo | None = None
+        self._session_prepared = False
+
+        logger.info("ConexaClient initialised for %s", self.base_url)
+
+    def _mount_tls_adapter(self) -> None:
         if self.scheme == "https":
             self.session.mount(
                 "https://",
@@ -518,12 +555,31 @@ class ConexaClient:
                 ),
             )
 
-        self.user_id: str | None = None
-        self.is_connected = False
-        self.gateway_info: SmgwInfo | None = None
-        self._session_prepared = False
+    def _infer_server_hostname_from_certificate(self) -> None:
+        """Use a unique DNS SAN when connecting by IP and no override is set.
 
-        logger.info("ConexaClient initialised for %s", self.base_url)
+        DNS itself is not used to discover the TLS name: the SAN is part of the
+        pinned certificate. With multiple DNS SANs no arbitrary choice is made;
+        an explicit ``server_hostname`` is then required.
+        """
+
+        if self._explicit_server_hostname:
+            return
+        inferred: str | None = None
+        if (
+            self.scheme == "https"
+            and self.cert_file is not None
+            and self.cert_file.exists()
+            and _is_ip_address(self.ip_address)
+        ):
+            dns_sans = _certificate_dns_sans(self.cert_file)
+            if len(dns_sans) == 1:
+                inferred = dns_sans[0]
+        if inferred != self.server_hostname:
+            self.server_hostname = inferred
+            self._mount_tls_adapter()
+            if inferred is not None:
+                logger.info("Using certificate SAN %s for TLS verification", inferred)
 
     # ------------------------------------------------------------------
     # Connection and certificate handling
@@ -646,6 +702,7 @@ class ConexaClient:
 
         if self.scheme == "https":
             self.download_certificate()
+            self._infer_server_hostname_from_certificate()
             if self.verify_ssl:
                 self.session.verify = str(self.cert_file)
                 logger.info("TLS verification enabled with %s", self.cert_file)
