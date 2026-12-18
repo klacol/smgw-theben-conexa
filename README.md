@@ -470,9 +470,10 @@ und Tarifrahmendaten. Er ist als Datenexport gedacht; die TAF-Auswertung von TRu
 Die XSD-Prüfdateien und die generierten Module tragen einen Herkunftskopf mit
 Quell-URL, Abrufdatum und Quell-Lizenz. Die Einordnung der unterschiedlichen
 Lizenzhinweise steht in [tests/schemas/vde2418/README.md](tests/schemas/vde2418/README.md).
-Der vollständige TRuDI-Lizenztext (Copyright (c) Arbeitskreis Bundesdisplay) und
-die Hinweise zu EnergyOS/NAESB stehen in
-[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+Die beiden Lizenztexte des TRuDI-Repositories (MIT, Copyright (c) 2017 DZG
+Metering GmbH; Apache License 2.0) und die Hinweise zu EnergyOS/NAESB stehen in
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) und sind im Paket unter
+`smgw_theben_conexa/vde2418/LICENSE.TRuDI-*.txt` enthalten.
 
 ### Log
 

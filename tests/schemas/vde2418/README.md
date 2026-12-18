@@ -15,17 +15,15 @@ remain below that comment.
 
 | File | Role | License information found at source |
 |---|---|---|
-| `AR_2418-6.xsd` | VDE AR 2418-6 / ESPI extension schema | TRuDI-Lizenz, Copyright (c) Arbeitskreis Bundesdisplay. The original header additionally contains the NAESB copyright notice. |
-| `espi_derived.xsd` | NAESB ESPI-derived schema imported by AR 2418-6 | Apache License 2.0 (EnergyOS.Org, Copyright (c) 2011–2016) and NAESB notice in the original header; TRuDI overall license: Copyright (c) Arbeitskreis Bundesdisplay. |
-| `atom.xsd` | Atom types imported by the ESPI schema | TRuDI-Lizenz, Copyright (c) Arbeitskreis Bundesdisplay. The original header identifies the Atom 1.0 specification at atomenabled.org and contains no separate license notice. |
-| `xml.xsd` | W3C XML namespace schema | TRuDI-Lizenz, Copyright (c) Arbeitskreis Bundesdisplay. The original header contains no separate license notice; the canonical W3C URI is <http://www.w3.org/2001/03/xml.xsd>. |
+| `AR_2418-6.xsd` | VDE AR 2418-6 / ESPI extension schema | TRuDI repository licenses: MIT (`MIT-Lizenz.txt`, Copyright (c) 2017 DZG Metering GmbH) and Apache License 2.0. The original header additionally contains the NAESB copyright notice. |
+| `espi_derived.xsd` | NAESB ESPI-derived schema imported by AR 2418-6 | Original header: Apache License 2.0 (EnergyOS.Org, Copyright (c) 2011–2016) and NAESB notice. TRuDI repository licenses: MIT (DZG Metering GmbH, 2017) and Apache License 2.0. |
+| `atom.xsd` | Atom types imported by the ESPI schema | TRuDI repository licenses: MIT (DZG Metering GmbH, 2017) and Apache License 2.0. The original header identifies the Atom 1.0 specification at atomenabled.org and contains no separate license notice. |
+| `xml.xsd` | W3C XML namespace schema | TRuDI repository licenses: MIT (DZG Metering GmbH, 2017) and Apache License 2.0. The original header contains no separate license notice; the canonical W3C URI is <http://www.w3.org/2001/03/xml.xsd>. |
 
-The TRuDI license text was supplied by Klaus from the installed TRuDI
-application; the same text is embedded in `TRuDI.Backend.dll`. The full text is
-in [THIRD_PARTY_NOTICES.md](../../../THIRD_PARTY_NOTICES.md) and is bundled with
-the generated package as `LICENSE.TRuDI.txt`. The old `MIT-Lizenz.txt` in the
-TRuDI repository names Copyright (c) 2017 DZG Metering GmbH and differs from
-the license text shown by the installed application.
+The two TRuDI repository license files are linked from
+[THIRD_PARTY_NOTICES.md](../../../THIRD_PARTY_NOTICES.md) and bundled verbatim
+with the generated package as `LICENSE.TRuDI-MIT.txt` and
+`LICENSE.TRuDI-Apache-2.0.txt`.
 
 ## Generated models
 

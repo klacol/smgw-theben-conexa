@@ -5,7 +5,7 @@ Herkunft / Provenance:
   Quell-URL: https://bitbucket.org/dzgtrudi/trudi-public/src/f5f0781479f3e46aa14da8749f7f5a0e0287184a/src/TRuDI.Models/Schemata/xml.xsd
   Quellrevision: Git-Commit f5f0781479f3e46aa14da8749f7f5a0e0287184a
   Abgerufen am: 2026-12-18
-  Quell-Lizenz: TRuDI-Lizenz, Copyright (c) Arbeitskreis Bundesdisplay (Volltext: THIRD_PARTY_NOTICES.md); der Originalheader enthaelt keinen eigenen Lizenzvermerk (W3C-XML-Namespace-Schema).
+  Quell-Lizenz: TRuDI-Repository: MIT-Lizenz (Copyright (c) 2017 DZG Metering GmbH) und Apache License 2.0; Volltexte: THIRD_PARTY_NOTICES.md und smgw_theben_conexa/vde2418/LICENSE.TRuDI-MIT.txt sowie LICENSE.TRuDI-Apache-2.0.txt. Der Originalheader enthaelt keinen eigenen Lizenzvermerk (W3C-XML-Namespace-Schema).
   Diese Kopie wurde inhaltlich nicht veraendert; nur dieser Herkunftskommentar wurde ergaenzt.
 -->
 <!-- <!DOCTYPE xs:schema SYSTEM "XMLSchema.dtd" PUBLIC "-//W3C//DTD XMLSCHEMA 200102//EN"> -->
