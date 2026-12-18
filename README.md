@@ -154,6 +154,10 @@ finally:
         client.close()
 ```
 
+Die minimale [`.env.example`](.env.example) zeigt die Struktur mit zwei nummerierten
+Zugangsdatenpaaren. Wird `CONEXA_IP_ADDRESS` als IP gesetzt und weicht der Zertifikatsname
+ab, muss zusätzlich `CONEXA_SERVER_HOSTNAME=<SAN-Name>` in die `.env`.
+
 Bestehende Prozessumgebungsvariablen haben Vorrang vor Einträgen in `.env`.
 Ein einzelnes unnummeriertes Paar `CONEXA_USERNAME`/`CONEXA_PASSWORD` funktioniert weiterhin
 mit `create_client_from_env()`. Bei genau einem nummerierten Paar oder mit
