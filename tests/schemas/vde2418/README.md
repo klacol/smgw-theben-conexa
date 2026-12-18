@@ -25,6 +25,13 @@ The two TRuDI repository license files are linked from
 with the generated package as `LICENSE.TRuDI-MIT.txt` and
 `LICENSE.TRuDI-Apache-2.0.txt`.
 
+Additionally, the installed TRuDI application displays a German license notice
+with Copyright (c) Arbeitskreis Bundesdisplay (found in the installed
+`TRuDI.Backend.dll`). It is bundled separately as
+`LICENSE.TRuDI-Application.txt` and recorded in the same notices file. It is an
+additional application notice, not the file-level license statement of the
+copied XSDs.
+
 ## Generated models
 
 `smgw_theben_conexa/vde2418/` is generated from `AR_2418-6.xsd` and its imports

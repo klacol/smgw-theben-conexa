@@ -5,7 +5,7 @@ Herkunft / Provenance:
   Quell-URL: https://bitbucket.org/dzgtrudi/trudi-public/src/f5f0781479f3e46aa14da8749f7f5a0e0287184a/src/TRuDI.Models/Schemata/atom.xsd
   Quellrevision: Git-Commit f5f0781479f3e46aa14da8749f7f5a0e0287184a
   Abgerufen am: 2026-12-18
-  Quell-Lizenz: TRuDI-Repository: MIT-Lizenz (Copyright (c) 2017 DZG Metering GmbH) und Apache License 2.0; Volltexte: THIRD_PARTY_NOTICES.md und smgw_theben_conexa/vde2418/LICENSE.TRuDI-MIT.txt sowie LICENSE.TRuDI-Apache-2.0.txt. Der Originalheader enthaelt keinen eigenen Lizenzvermerk und verweist auf Atom 1.0 (atomenabled.org).
+  Quell-Lizenz: TRuDI-Repository: MIT-Lizenz (Copyright (c) 2017 DZG Metering GmbH) und Apache License 2.0; Volltexte: THIRD_PARTY_NOTICES.md und smgw_theben_conexa/vde2418/LICENSE.TRuDI-MIT.txt sowie LICENSE.TRuDI-Apache-2.0.txt. Der Originalheader enthaelt keinen eigenen Lizenzvermerk und verweist auf Atom 1.0 (atomenabled.org). Zusaetzlicher Hinweis der TRuDI-Installation: Copyright (c) Arbeitskreis Bundesdisplay; Volltext in THIRD_PARTY_NOTICES.md und smgw_theben_conexa/vde2418/LICENSE.TRuDI-Application.txt.
   Diese Kopie wurde inhaltlich nicht veraendert; nur dieser Herkunftskommentar wurde ergaenzt.
 -->
 <xs:schema targetNamespace="http://www.w3.org/2005/Atom" elementFormDefault="qualified" 

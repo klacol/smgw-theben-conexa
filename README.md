@@ -473,7 +473,9 @@ Lizenzhinweise steht in [tests/schemas/vde2418/README.md](tests/schemas/vde2418/
 Die beiden Lizenztexte des TRuDI-Repositories (MIT, Copyright (c) 2017 DZG
 Metering GmbH; Apache License 2.0) und die Hinweise zu EnergyOS/NAESB stehen in
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) und sind im Paket unter
-`smgw_theben_conexa/vde2418/LICENSE.TRuDI-*.txt` enthalten.
+`smgw_theben_conexa/vde2418/LICENSE.TRuDI-*.txt` enthalten. Zusätzlich wird der
+in der TRuDI-Installation angezeigte Lizenzhinweis mit Copyright (c) Arbeitskreis
+Bundesdisplay als `LICENSE.TRuDI-Application.txt` mitgeliefert.
 
 ### Log
 
