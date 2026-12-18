@@ -30,6 +30,13 @@ from .models import (
     select_active_usage_points,
     select_preferred_usage_points,
 )
+from .obis import (
+    OBIS_BYTE_LENGTH,
+    ObisCodeParts,
+    obis_from_bytes,
+    obis_to_bytes,
+    parse_obis_code,
+)
 
 __all__ = [
     "BillingPeriod",
@@ -47,6 +54,8 @@ __all__ = [
     "LogEntry",
     "LogLevel",
     "Meter",
+    "OBIS_BYTE_LENGTH",
+    "ObisCodeParts",
     "Reading",
     "SmgwInfo",
     "ThebenDigestAuth",
@@ -56,6 +65,9 @@ __all__ = [
     "create_client_from_env",
     "create_clients_from_env",
     "group_usage_points_by_meter",
+    "obis_from_bytes",
+    "obis_to_bytes",
+    "parse_obis_code",
     "select_active_usage_points",
     "select_preferred_usage_points",
 ]

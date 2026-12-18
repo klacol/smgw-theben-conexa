@@ -285,6 +285,31 @@ Das Modell folgt der Gateway-Struktur:
 - Zeitangaben können ISO-8601-Strings oder `datetime`-Objekte sein; naive Werte gelten als UTC.
 - `database` akzeptiert `DatabaseType` oder den passenden String, z. B. `"origin"`.
 
+### OBIS-Codes umwandeln
+
+Die OBIS-Helfer sind aus dem EnergyManager (`ObisCodeService`/`ObisCodeParts`) übernommen:
+
+```python
+from smgw_theben_conexa import obis_from_bytes, obis_to_bytes, parse_obis_code
+
+raw = obis_to_bytes("1.8.0")                # Kurzform -> b'\x01\x00\x01\x08\x00\xff'
+raw = obis_to_bytes("1-0:1.8.0*255")       # vollständige Form -> dieselben Bytes
+raw = obis_to_bytes("0100010800ff")        # Hexform des Gateways -> dieselben Bytes
+obis_from_bytes(raw)                       # -> "0100010800ff"
+
+parts = parse_obis_code("0100020800ff")    # A=1, B=0, C=2, D=8, E=0, F=255
+parts.to_short_string()                    # "2.8.0"
+parts.to_full_string()                     # "1-0:2.8.0*255"
+parts.to_hex_string()                      # "0100020800ff"
+parts.to_bytes()                           # b'\x01\x00\x02\x08\x00\xff'
+```
+
+Unterstützt werden zwölf Hex-Zeichen (Groß-/Kleinschreibung egal), die vollständige
+A-B:C.D.E*F-Notation, die Kurzform C.D.E (A=1, B=0, F=255 als Default) sowie die
+historische A.C.D.E-Notation. Leerraum wird ignoriert. Ungültige Längen, Zeichen oder
+Werte außerhalb 0–255 lösen `ValueError` aus; `obis_from_bytes()` verlangt genau sechs
+Bytes.
+
 ### Log
 
 Nur die in IF_GW_CON A-2.5 erlaubten Kombinationen werden an das Gateway gesendet:

@@ -30,6 +30,8 @@ und dem EnergyManager-C#-Client zusammen.
 - Optionaler `AsyncConexaClient` auf Basis von `httpx.AsyncClient` (Extra `[httpx]`) mit
   eigenem `ThebenHttpxDigestAuth`-MD5-Workaround, `create_async_clients_from_env()` und
   gemeinsamer Parser-/Validierungslogik mit dem synchronen Client
+- OBIS-Helfer `obis_to_bytes()`, `obis_from_bytes()`, `parse_obis_code()` und
+  `ObisCodeParts` (Port aus dem EnergyManager `ObisCodeService`)
 - Umfangreiche Offline-Test-Suite inkl. lokaler HTTP-, Redirect-, Digest- und
   TLS-/TOFU-Testserver
 
