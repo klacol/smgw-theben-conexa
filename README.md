@@ -540,6 +540,8 @@ uv publish --token "$UV_PUBLISH_TOKEN"
 ## Dokumentation und Herkunft
 
 - [Schnittstellenbeschreibung IF_GW_CON](Docs/Schnittstellenbeschreibung_IF_GW_CON.md)
+- [Requests und Antworten](Docs/Requests-und-Antworten.md) – Arbeitsdokument zu
+  Live-Abruf, Zeiträumen, Backfill und den Antwortformen
 - Die Bibliothek führt Erkenntnisse aus frühen Python-Prototypen, der Home-Assistant-Theben-
   Integration und dem nicht öffentlichen EnergyManager-C#-Client zusammen.
 - Die alten Lern- und Debug-Skripte liegen in `legacy/` und dokumentieren die Entwicklung mit

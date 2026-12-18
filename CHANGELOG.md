@@ -44,6 +44,8 @@ und dem EnergyManager-C#-Client zusammen.
   `client.timing_summary`: summiert HTTP-/Gateway-Wartezeit inklusive Redirect- und
   Digest-Runden und trennt sie von der Client-Verarbeitungszeit
 - `HelloConexa` zeigt ein Zeitprofil je Methode und den Gateway-/Client-Anteil an
+- Arbeitsdokument [Requests und Antworten](Docs/Requests-und-Antworten.md) mit
+  JSON-Request-/Response-Beispielen, Zeitraumregeln und dem COSEM-/XML-Pfad
 - Umfangreiche Offline-Test-Suite inkl. lokaler HTTP-, Redirect-, Digest- und
   TLS-/TOFU-Testserver
 
