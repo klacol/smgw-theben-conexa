@@ -217,9 +217,7 @@ async def main() -> None:
     ) as client:
         await client.connect()
         points = await client.get_preferred_usage_points()
-        readings = await client.get_readings(
-            points[0].usage_point_id, "origin", last_reading=True
-        )
+        readings = await client.get_readings(points[0].usage_point_id, "origin", last_reading=True)
         print(readings[0].readings[0].value)
 
 
@@ -342,16 +340,16 @@ Die OBIS-Helfer sind aus dem EnergyManager (`ObisCodeService`/`ObisCodeParts`) �
 ```python
 from smgw_theben_conexa import obis_from_bytes, obis_to_bytes, parse_obis_code
 
-raw = obis_to_bytes("1.8.0")                # Kurzform -> b'\x01\x00\x01\x08\x00\xff'
-raw = obis_to_bytes("1-0:1.8.0*255")       # vollständige Form -> dieselben Bytes
-raw = obis_to_bytes("0100010800ff")        # Hexform des Gateways -> dieselben Bytes
-obis_from_bytes(raw)                       # -> "0100010800ff"
+raw = obis_to_bytes("1.8.0")  # Kurzform -> b'\x01\x00\x01\x08\x00\xff'
+raw = obis_to_bytes("1-0:1.8.0*255")  # vollständige Form -> dieselben Bytes
+raw = obis_to_bytes("0100010800ff")  # Hexform des Gateways -> dieselben Bytes
+obis_from_bytes(raw)  # -> "0100010800ff"
 
-parts = parse_obis_code("0100020800ff")    # A=1, B=0, C=2, D=8, E=0, F=255
-parts.to_short_string()                    # "2.8.0"
-parts.to_full_string()                     # "1-0:2.8.0*255"
-parts.to_hex_string()                      # "0100020800ff"
-parts.to_bytes()                           # b'\x01\x00\x02\x08\x00\xff'
+parts = parse_obis_code("0100020800ff")  # A=1, B=0, C=2, D=8, E=0, F=255
+parts.to_short_string()  # "2.8.0"
+parts.to_full_string()  # "1-0:2.8.0*255"
+parts.to_hex_string()  # "0100020800ff"
+parts.to_bytes()  # b'\x01\x00\x02\x08\x00\xff'
 ```
 
 Unterstützt werden zwölf Hex-Zeichen (Groß-/Kleinschreibung egal), die vollständige
@@ -370,10 +368,10 @@ für VDE-AR-E 2418-6/TRuDI; Energie wird in der Anzeige auf kWh-Größen umgerec
 from decimal import Decimal
 from smgw_theben_conexa import display_unit_name, dlms_unit_name, scale_reading
 
-raw = scale_reading("12345678", "-1")                         # Decimal('1234567.8') in Wh
-display = scale_reading("12345678", "-1", unit_code="30")   # Decimal('1234.5678') in kWh
-display_unit_name("30")                                      # 'kWh'
-dlms_unit_name("30")                                         # 'Wh'
+raw = scale_reading("12345678", "-1")  # Decimal('1234567.8') in Wh
+display = scale_reading("12345678", "-1", unit_code="30")  # Decimal('1234.5678') in kWh
+display_unit_name("30")  # 'kWh'
+dlms_unit_name("30")  # 'Wh'
 ```
 
 `Reading.scaled_value("-1", unit_code="30")` führt dieselbe Umrechnung direkt auf einem
@@ -415,12 +413,12 @@ from smgw_theben_conexa import (
     medium_from_obis_code,
 )
 
-definition = lookup_obis_code("1.8.0")      # auch "1-0:1.8.0*255" oder "0100010800ff"
+definition = lookup_obis_code("1.8.0")  # auch "1-0:1.8.0*255" oder "0100010800ff"
 assert definition is not None
-print(definition.name, definition.unit)     # Wirkenergie Bezug gesamt kWh
+print(definition.name, definition.unit)  # Wirkenergie Bezug gesamt kWh
 print(definition.code_type, definition.direction)
 
-medium_from_obis_code("0600010800ff")       # Medium.HEAT
+medium_from_obis_code("0600010800ff")  # Medium.HEAT
 # Für die Kurzform C.D.E bestimmt default_medium die A-Gruppe:
 lookup_obis_code("1.8.0", medium=Medium.HEAT)  # None (kein Standard-Eintrag)
 ```
@@ -516,8 +514,8 @@ xml = to_vde_xml(
     smgw_info=client.get_gateway_info(),
     usage_point=usage_point,
     usage_point_info=details,
-    readings=readings,           # list[ChannelReadings] für denselben Zeitraum
-    logs=log_entries,            # optional
+    readings=readings,  # list[ChannelReadings] für denselben Zeitraum
+    logs=log_entries,  # optional
     database="origin",
 )
 ```
