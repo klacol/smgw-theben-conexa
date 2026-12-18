@@ -161,3 +161,53 @@ def test_get_active_usage_points_prefers_taf7(prepared_client, fake_session, fak
 
     assert [point.usage_point_id for point in selected] == ["c", "a", "d"]
     assert [call.json["method"] for call in prepared_client.session.calls] == ["user-info"]
+
+
+def test_get_meter_ids_returns_distinct_meters_across_usage_points(
+    prepared_client, fake_session, fake_response
+) -> None:
+    points = [
+        usage_point(usage_point_id="a", meter_id="METER-A"),
+        usage_point(usage_point_id="b", meter_id="METER-B"),
+        usage_point(usage_point_id="c", meter_id="METER-A"),
+    ]
+    _wire(prepared_client, fake_session, fake_response, user_info_payload(points))
+
+    meter_ids = prepared_client.get_meter_ids()
+
+    assert meter_ids == ["METER-A", "METER-B"]
+    assert [call.json["method"] for call in prepared_client.session.calls] == ["user-info"]
+
+
+def test_get_preferred_usage_points_deduplicates_taf1_taf7_per_meter(
+    prepared_client, fake_session, fake_response
+) -> None:
+    points = [
+        usage_point(
+            usage_point_id="a-taf1",
+            name="A TAF 1",
+            taf_number="1",
+            taf_state="running",
+            meter_id="METER-A",
+        ),
+        usage_point(
+            usage_point_id="a-taf7",
+            name="A TAF 7",
+            taf_number="7",
+            taf_state="running",
+            meter_id="METER-A",
+        ),
+        usage_point(
+            usage_point_id="b-taf1",
+            name="B TAF 1",
+            taf_number="1",
+            taf_state="running",
+            meter_id="METER-B",
+        ),
+    ]
+    _wire(prepared_client, fake_session, fake_response, user_info_payload(points))
+
+    selected = prepared_client.get_preferred_usage_points()
+
+    assert [point.usage_point_name for point in selected] == ["A TAF 7", "B TAF 1"]
+    assert [call.json["method"] for call in prepared_client.session.calls] == ["user-info"]

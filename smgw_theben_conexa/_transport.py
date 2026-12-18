@@ -11,8 +11,15 @@ from requests.adapters import HTTPAdapter
 class TLSAdapter(HTTPAdapter):
     """HTTPAdapter that applies the library's TLS context to every connection."""
 
-    def __init__(self, ssl_context: ssl.SSLContext, **kwargs: Any) -> None:
+    def __init__(
+        self,
+        ssl_context: ssl.SSLContext,
+        *,
+        server_hostname: str | None = None,
+        **kwargs: Any,
+    ) -> None:
         self._ssl_context = ssl_context
+        self._server_hostname = server_hostname
         super().__init__(**kwargs)
 
     def init_poolmanager(
@@ -23,6 +30,11 @@ class TLSAdapter(HTTPAdapter):
         **pool_kwargs: Any,
     ) -> None:
         pool_kwargs["ssl_context"] = self._ssl_context
+        if self._server_hostname is not None:
+            # Connect to the configured address (often an IP), but send this
+            # name as SNI and verify the certificate against it.
+            pool_kwargs["server_hostname"] = self._server_hostname
+            pool_kwargs["assert_hostname"] = self._server_hostname
         super().init_poolmanager(connections, maxsize, block=block, **pool_kwargs)
 
 

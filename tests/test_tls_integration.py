@@ -17,6 +17,8 @@ CERT_DIR = Path(__file__).parent / "certs"
 SERVER_CERT = str(CERT_DIR / "server.pem")
 SERVER_KEY = str(CERT_DIR / "server.key")
 WRONG_CERT = CERT_DIR / "wrong.pem"
+DNS_ONLY_CERT = str(CERT_DIR / "dns-only.pem")
+DNS_ONLY_KEY = str(CERT_DIR / "dns-only.key")
 
 
 def _responder(record: dict[str, Any]) -> tuple[int, Any, Any]:
@@ -27,6 +29,10 @@ def _responder(record: dict[str, Any]) -> tuple[int, Any, Any]:
 
 def _https_server() -> GatewayServer:
     return GatewayServer(_responder, tls_cert=SERVER_CERT, tls_key=SERVER_KEY)
+
+
+def _https_server_with_dns_only_certificate() -> GatewayServer:
+    return GatewayServer(_responder, tls_cert=DNS_ONLY_CERT, tls_key=DNS_ONLY_KEY)
 
 
 def test_https_tofu_download_pin_and_validated_request(tmp_path: Path) -> None:
@@ -117,6 +123,42 @@ def test_verify_ssl_false_allows_self_signed_connection(tmp_path: Path) -> None:
     ):
         assert client.connect(check_ping=False) is True
         assert pin.exists()
+
+
+def test_server_hostname_verifies_dns_name_when_connecting_via_ip(tmp_path: Path) -> None:
+    pin = tmp_path / "gateway-pin.pem"
+    with (
+        _https_server_with_dns_only_certificate() as server,
+        ConexaClient(
+            "127.0.0.1",
+            port=server.port,
+            cert_file=pin,
+            timeout=5,
+            server_hostname="localhost",
+        ) as client,
+    ):
+        assert client.connect(check_ping=False) is True
+        assert client.server_hostname == "localhost"
+        assert client.get_gateway_info().smgw_id == "ETHE-TEST-0001"
+
+
+def test_dns_only_certificate_fails_without_server_hostname(tmp_path: Path) -> None:
+    pin = tmp_path / "gateway-pin.pem"
+    with (
+        _https_server_with_dns_only_certificate() as server,
+        ConexaClient(
+            "127.0.0.1",
+            port=server.port,
+            cert_file=pin,
+            timeout=5,
+        ) as client,
+        pytest.raises(ConexaNetworkError) as caught,
+    ):
+        client.connect(check_ping=False)
+
+    assert "TLS verification failed" in str(caught.value)
+    assert "server_hostname" in str(caught.value)
+    assert client.is_connected is False
 
 
 def test_certificate_fingerprint_none_without_pin(tmp_path: Path) -> None:

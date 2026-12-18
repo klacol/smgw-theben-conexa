@@ -6,7 +6,11 @@ from pathlib import Path
 
 import pytest
 
-from smgw_theben_conexa import ConexaClient, create_client_from_env
+from smgw_theben_conexa import (
+    ConexaClient,
+    create_client_from_env,
+    create_clients_from_env,
+)
 from smgw_theben_conexa._version import __version__
 
 ENV_NAMES = [
@@ -19,6 +23,13 @@ ENV_NAMES = [
     "CONEXA_CERT_FILE",
     "CONEXA_VERIFY_SSL",
     "CONEXA_TIMEOUT",
+    "CONEXA_SERVER_HOSTNAME",
+    "CONEXA_USERNAME1",
+    "CONEXA_PASSWORD1",
+    "CONEXA_USERNAME2",
+    "CONEXA_PASSWORD2",
+    "CONEXA_USERNAME3",
+    "CONEXA_PASSWORD3",
 ]
 
 
@@ -179,3 +190,114 @@ def test_version_constant_importable_from_legacy_shim() -> None:
     import conexa_client
 
     assert conexa_client.__version__ == __version__
+
+
+def test_server_hostname_environment(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("CONEXA_IP_ADDRESS", "192.0.2.10")
+    monkeypatch.setenv("CONEXA_SERVER_HOSTNAME", "ethe0300186023.sm")
+
+    client = create_client_from_env(load_env_file=False)
+
+    assert client.server_hostname == "ethe0300186023.sm"
+
+
+def test_numbered_credentials_create_one_client_per_pair(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("CONEXA_IP_ADDRESS", "gateway.example")
+    monkeypatch.setenv("CONEXA_USERNAME1", "user-one")
+    monkeypatch.setenv("CONEXA_PASSWORD1", "password-one")
+    monkeypatch.setenv("CONEXA_USERNAME2", "user-two")
+    monkeypatch.setenv("CONEXA_PASSWORD2", "password-two")
+
+    clients = create_clients_from_env(load_env_file=False)
+
+    assert len(clients) == 2
+    assert [client.username for client in clients] == ["user-one", "user-two"]
+    assert [client.password for client in clients] == ["password-one", "password-two"]
+    assert all(client.ip_address == "gateway.example" for client in clients)
+    assert clients[0] is not clients[1]
+    for client in clients:
+        client.close()
+
+
+def test_numbered_credentials_are_ordered_by_index(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("CONEXA_IP_ADDRESS", "gateway.example")
+    monkeypatch.setenv("CONEXA_USERNAME10", "ten")
+    monkeypatch.setenv("CONEXA_PASSWORD10", "ten-pw")
+    monkeypatch.setenv("CONEXA_USERNAME2", "two")
+    monkeypatch.setenv("CONEXA_PASSWORD2", "two-pw")
+
+    clients = create_clients_from_env(load_env_file=False)
+
+    assert [client.username for client in clients] == ["two", "ten"]
+    for client in clients:
+        client.close()
+
+
+def test_single_client_factory_requires_index_with_multiple_numbered_pairs(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("CONEXA_IP_ADDRESS", "gateway.example")
+    monkeypatch.setenv("CONEXA_USERNAME1", "user-one")
+    monkeypatch.setenv("CONEXA_PASSWORD1", "password-one")
+    monkeypatch.setenv("CONEXA_USERNAME2", "user-two")
+    monkeypatch.setenv("CONEXA_PASSWORD2", "password-two")
+
+    with pytest.raises(ValueError, match="create_clients_from_env"):
+        create_client_from_env(load_env_file=False)
+
+    client = create_client_from_env(load_env_file=False, credential_index=2)
+    assert client.username == "user-two"
+    assert client.password == "password-two"
+
+
+def test_single_numbered_pair_works_with_create_client_from_env(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("CONEXA_IP_ADDRESS", "gateway.example")
+    monkeypatch.setenv("CONEXA_USERNAME1", "only-user")
+    monkeypatch.setenv("CONEXA_PASSWORD1", "only-password")
+
+    client = create_client_from_env(load_env_file=False)
+
+    assert client.username == "only-user"
+    assert client.password == "only-password"
+
+
+@pytest.mark.parametrize("index", [0, 3, -1])
+def test_unknown_or_invalid_credential_index_is_rejected(
+    monkeypatch: pytest.MonkeyPatch, index: int
+) -> None:
+    monkeypatch.setenv("CONEXA_IP_ADDRESS", "gateway.example")
+
+    with pytest.raises(ValueError, match="credential_index|numbered CONEXA"):
+        create_client_from_env(load_env_file=False, credential_index=index)
+
+
+def test_classic_credentials_and_numbered_credentials_can_coexist(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("CONEXA_IP_ADDRESS", "gateway.example")
+    monkeypatch.setenv("CONEXA_USERNAME", "classic-user")
+    monkeypatch.setenv("CONEXA_PASSWORD", "classic-password")
+    monkeypatch.setenv("CONEXA_USERNAME1", "numbered-user")
+    monkeypatch.setenv("CONEXA_PASSWORD1", "numbered-password")
+
+    clients = create_clients_from_env(load_env_file=False)
+
+    assert [client.username for client in clients] == ["classic-user", "numbered-user"]
+    # The classic pair retains the behaviour of the original single-client factory.
+    assert create_client_from_env(load_env_file=False).username == "classic-user"
+
+
+def test_no_configured_credentials_creates_unauthenticated_client(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("CONEXA_IP_ADDRESS", "gateway.example")
+
+    clients = create_clients_from_env(load_env_file=False)
+
+    assert len(clients) == 1
+    assert clients[0].username is None
+    assert clients[0].session.auth is None

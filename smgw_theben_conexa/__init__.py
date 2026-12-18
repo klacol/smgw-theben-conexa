@@ -2,7 +2,7 @@
 
 from ._version import __version__
 from .auth import ThebenDigestAuth
-from .client import ConexaClient, create_client_from_env
+from .client import ConexaClient, create_client_from_env, create_clients_from_env
 from .exceptions import (
     ConexaAPIError,
     ConexaAuthenticationError,
@@ -24,7 +24,9 @@ from .models import (
     SmgwInfo,
     UsagePoint,
     UsagePointInfo,
+    group_usage_points_by_meter,
     select_active_usage_points,
+    select_preferred_usage_points,
 )
 
 __all__ = [
@@ -50,5 +52,8 @@ __all__ = [
     "UsagePointInfo",
     "__version__",
     "create_client_from_env",
+    "create_clients_from_env",
+    "group_usage_points_by_meter",
     "select_active_usage_points",
+    "select_preferred_usage_points",
 ]

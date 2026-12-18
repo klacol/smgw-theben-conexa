@@ -1,5 +1,6 @@
 .env
 *.pem
+!tests/certs/*.pem
 *.log
 
 # Python

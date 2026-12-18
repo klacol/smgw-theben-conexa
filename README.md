@@ -58,11 +58,11 @@ with ConexaClient(
     assert info is not None
     print(info.smgw_id, info.firmware_info.version)
 
-    for point in client.get_active_usage_points():
+    for point in client.get_preferred_usage_points():
         print(point.usage_point_id, point.taf_number, point.taf_state)
 
     readings = client.get_readings(
-        usage_point_id=client.get_active_usage_points()[0].usage_point_id,
+        usage_point_id=client.get_preferred_usage_points()[0].usage_point_id,
         database="origin",
         last_reading=True,
     )
@@ -74,6 +74,25 @@ with ConexaClient(
 `connect()` führt standardmäßig einen ICMP-Ping aus (nur Warnung, kein Abbruch) und ruft
 `smgw-info` ab, um Zugangsdaten und Schnittstelle zu validieren. Mit
 `connect(check_ping=False, validate=False)` lässt sich nur die Session vorbereiten.
+
+### Verbindung über eine IP-Adresse
+
+Wenn das Gateway nur per IP erreichbar ist und der SAN-Name nicht im DNS/Hosts steht, kann
+die TCP-Verbindung zur IP aufgebaut und das Zertifikat trotzdem gegen den SAN-Namen geprüft
+werden:
+
+```python
+client = ConexaClient(
+    ip_address="192.0.2.10",
+    server_hostname="ethe0300186023.sm",  # DNS-Name aus dem Zertifikat (SAN)
+    username="ihr-benutzername",
+    password="ihr-passwort",
+)
+```
+
+`server_hostname` wird als SNI gesendet und für die Hostnamenprüfung des Zertifikats
+verwendet. Ohne den Parameter würde in diesem Beispiel die IP gegen das Zertifikat geprüft
+und die TLS-Verbindung korrekt abgelehnt.
 
 ### Zertifikat und TOFU
 
@@ -104,10 +123,16 @@ Ein Modul-Import unterdrückt die `InsecureRequestWarning` nicht mehr global.
 ## Konfiguration über Umgebungsvariablen
 
 ```dotenv
-CONEXA_IP_ADDRESS=ethe0300186023.sm
+CONEXA_IP_ADDRESS=192.0.2.10
+CONEXA_SERVER_HOSTNAME=ethe0300186023.sm
 CONEXA_PORT=443
-CONEXA_USERNAME=ihr-benutzername
-CONEXA_PASSWORD=ihr-passwort
+
+# Ein oder mehrere Zugangsdatensätze: unnummeriert oder nummeriert
+CONEXA_USERNAME1=ihr-benutzername
+CONEXA_PASSWORD1=ihr-passwort
+CONEXA_USERNAME2=weiterer-benutzername
+CONEXA_PASSWORD2=weiteres-passwort
+
 # optional:
 CONEXA_SCHEME=https
 CONEXA_API_PATH=/smgw/m2m/
@@ -117,13 +142,23 @@ CONEXA_TIMEOUT=30
 ```
 
 ```python
-from smgw_theben_conexa import create_client_from_env
+from smgw_theben_conexa import create_clients_from_env
 
-with create_client_from_env() as client:  # lädt .env aus dem Arbeitsverzeichnis
-    client.connect()
+clients = create_clients_from_env()  # lädt .env aus dem Arbeitsverzeichnis
+try:
+    for client in clients:
+        client.connect()
+        # ... API-Aufrufe ...
+finally:
+    for client in clients:
+        client.close()
 ```
 
 Bestehende Prozessumgebungsvariablen haben Vorrang vor Einträgen in `.env`.
+Ein einzelnes unnummeriertes Paar `CONEXA_USERNAME`/`CONEXA_PASSWORD` funktioniert weiterhin
+mit `create_client_from_env()`. Bei genau einem nummerierten Paar oder mit
+`credential_index=1` wählt auch diese Funktion einen Datensatz aus; bei mehreren Paaren
+liefert sie einen erklärenden Fehler zugunsten von `create_clients_from_env()`.
 
 ## API im Überblick
 
@@ -132,6 +167,8 @@ Bestehende Prozessumgebungsvariablen haben Vorrang vor Einträgen in `.env`.
 | `get_gateway_info()` | A-2.2 | Gateway-ID, Zustand, Firmware, Zertifikate |
 | `get_user_info()` | A-2.3 | Alle Tarifanwendungsfälle inkl. Abrechnungsperioden und Zählern |
 | `get_active_usage_points()` | A-2.3 | Laufende Tarife, TAF 7 zuerst |
+| `get_preferred_usage_points()` | A-2.3 | Je Zähler eine bevorzugte Tarifansicht; verhindert doppelte TAF-1/TAF-7-Werte |
+| `get_meter_ids()` | A-2.3 | Eindeutige Zählernummern aus allen Usage Points |
 | `get_usage_point_info(id, database=None)` | A-2.4 | TAF-Profil, Transparenz-Bit, Kanäle |
 | `get_log(fromtime=..., totime=..., fromindex=..., count=...)` | A-2.5 | Logbuch mit validierten Parameterkombinationen |
 | `get_readings(usage_point_id, database, channels=None, last_reading=False, fromtime=None, totime=None)` | A-2.6 | Messwerte, standardmäßig die letzten 24 Stunden |
@@ -140,8 +177,35 @@ Bestehende Prozessumgebungsvariablen haben Vorrang vor Einträgen in `.env`.
 Nützliche Enums und Helfer:
 
 - `DatabaseType`: `ORIGIN`, `DERIVED`, `CALCULATED`, `DAILY`
-- `select_active_usage_points(points)`: laufende Tarife, TAF 7 bevorzugt
+- `select_active_usage_points(points)`: alle laufenden Tarife, TAF 7 zuerst
+- `select_preferred_usage_points(points)`: je Zähler TAF 7, sonst der laufende Tarif
+- `group_usage_points_by_meter(points)`: Usage Points nach Zählern gruppieren
+- `UsagePointInfo.channels(database=None)`: typisierte, dynamisch erkannte Kanäle
 - `LogLevel`: `INFORMATIONAL`, `WARNING`, `ERROR`, `ALERT`
+
+### Zähler, Tarife und OBIS-Codes
+
+Die Bibliothek geht nicht von einem einzelnen Zähler und nicht von festen OBIS-Codes aus.
+Das Modell folgt der Gateway-Struktur:
+
+- Ein Gateway kann in den Usage Points **mehrere Zähler** nennen (`UsagePoint.meter` ist
+  eine Liste). `group_usage_points_by_meter()` liefert die Zuordnung Zähler → Usage Points;
+  `get_meter_ids()` die eindeutigen Zählernummern.
+- Ein Usage Point kann auf mehrere Zähler verweisen. Die Gesamtzahl der Usage Points ist
+  deshalb nicht die Zählerzahl.
+- Ein Zähler kann **beliebig viele OBIS-Kanäle** haben. Die Bibliothek filtert nicht auf
+  Bezug/Einspeisung; sie akzeptiert jeden nicht-leeren Kanal-Code in `channels`.
+  `UsagePointInfo.channels("origin")` liefert die vom Gateway gemeldeten Kanäle inklusive
+  `obis`, `scaler`, `unit` und Datenbankname, ohne feste OBIS-Liste.
+- Das Gerät kann denselben Zähler über mehrere laufende Tarife sichtbar machen. Auf dem
+  Testgateway lieferten TAF 1 und TAF 7 identische Readings. Für Auswertungen je Zähler
+  daher `get_preferred_usage_points()` verwenden; `get_active_usage_points()` liefert
+  bewusst alle laufenden Tarifansichten.
+- Unterschiedliche Zugangsdaten desselben Gateways können unterschiedliche Kanäle sehen
+  (z. B. Konto 1 nur Bezug, Konto 2 nur Einspeisung). `create_clients_from_env()` legt für
+  jedes konfigurierte Zugangsdatenpaar einen Client an. Zum Zusammenführen von Werten eine
+  OBIS-Angabe immer mit Zähler und Kontext (z. B. Zählernummer + OBIS, nicht OBIS allein)
+  identifizieren.
 
 ### Readings
 

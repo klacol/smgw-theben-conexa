@@ -177,3 +177,29 @@ def test_repr_does_not_leak_password() -> None:
 
 def test_timeout_accepts_float_and_is_stored_as_float() -> None:
     assert ConexaClient("gateway.example", timeout=2).timeout == 2.0
+
+
+def test_server_hostname_is_stored_and_trimmed() -> None:
+    client = ConexaClient(
+        "192.0.2.10",
+        server_hostname="  ethe0300186023.sm  ",
+    )
+
+    assert client.server_hostname == "ethe0300186023.sm"
+    adapter = client.session.get_adapter("https://192.0.2.10")
+    assert adapter._server_hostname == "ethe0300186023.sm"
+    assert adapter.poolmanager.connection_pool_kw["server_hostname"] == "ethe0300186023.sm"
+    assert adapter.poolmanager.connection_pool_kw["assert_hostname"] == "ethe0300186023.sm"
+
+
+def test_empty_server_hostname_is_rejected() -> None:
+    with pytest.raises(ValueError, match="server_hostname"):
+        ConexaClient("gateway.example", server_hostname="   ")
+
+
+def test_server_hostname_defaults_to_none() -> None:
+    client = ConexaClient("gateway.example")
+
+    assert client.server_hostname is None
+    adapter = client.session.get_adapter("https://gateway.example")
+    assert "server_hostname" not in adapter.poolmanager.connection_pool_kw

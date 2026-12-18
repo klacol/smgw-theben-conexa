@@ -58,6 +58,7 @@ def test_public_api_contains_expected_symbols() -> None:
     expected = {
         "ConexaClient",
         "create_client_from_env",
+        "create_clients_from_env",
         "DatabaseType",
         "SmgwInfo",
         "UsagePoint",

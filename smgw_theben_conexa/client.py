@@ -38,7 +38,9 @@ from .models import (
     SmgwInfo,
     UsagePoint,
     UsagePointInfo,
+    group_usage_points_by_meter,
     select_active_usage_points,
+    select_preferred_usage_points,
 )
 
 logger = logging.getLogger(__name__)
@@ -204,6 +206,7 @@ class ConexaClient:
         *,
         scheme: str = "https",
         api_path: str = DEFAULT_API_PATH,
+        server_hostname: str | None = None,
     ) -> None:
         """
         Create a client.
@@ -222,6 +225,9 @@ class ConexaClient:
             api_path: API path. Defaults to ``/smgw/m2m/``; redirects are followed.
                 If a gateway does not redirect reliably, pass the direct path,
                 e.g. ``/smgw/m2m/<userid>.sm/json``.
+            server_hostname: TLS name (SNI and certificate hostname check) when
+                ``ip_address`` is an IP or another address. CONEXA certificates
+                usually carry a DNS SAN such as ``ethe0300186023.sm``.
         """
 
         if not isinstance(ip_address, str) or not ip_address.strip():
@@ -248,6 +254,11 @@ class ConexaClient:
         self.scheme = normalized_scheme
         self.protocol = normalized_scheme  # backwards-compatible attribute
         self.api_path = api_path
+        if server_hostname is not None:
+            server_hostname = server_hostname.strip()
+            if not server_hostname:
+                raise ValueError("server_hostname must not be empty")
+        self.server_hostname = server_hostname
         self.base_url = f"{self.scheme}://{_host_for_url(self.ip_address)}:{self.port}"
 
         if self.scheme == "http" and self.verify_ssl:
@@ -273,7 +284,13 @@ class ConexaClient:
             self.session.auth = ThebenDigestAuth(username, password)
 
         if self.scheme == "https":
-            self.session.mount("https://", TLSAdapter(build_ssl_context(self.verify_ssl)))
+            self.session.mount(
+                "https://",
+                TLSAdapter(
+                    build_ssl_context(self.verify_ssl),
+                    server_hostname=self.server_hostname,
+                ),
+            )
 
         self.user_id: str | None = None
         self.is_connected = False
@@ -350,7 +367,10 @@ class ConexaClient:
                 socket.create_connection(
                     (self.ip_address, self.port), timeout=self.timeout
                 ) as raw_socket,
-                context.wrap_socket(raw_socket, server_hostname=self.ip_address) as tls_socket,
+                context.wrap_socket(
+                    raw_socket,
+                    server_hostname=self.server_hostname or self.ip_address,
+                ) as tls_socket,
             ):
                 certificate = tls_socket.getpeercert(binary_form=True)
                 if not certificate:
@@ -441,9 +461,12 @@ class ConexaClient:
             response = self.session.post(url, json=payload, timeout=self.timeout)
         except requests.exceptions.SSLError as exc:
             pinned = self.cert_file or "<none>"
+            hostname = self.server_hostname or self.ip_address
             raise ConexaNetworkError(
-                "TLS verification failed. If the gateway certificate changed, verify the "
-                f"new fingerprint before replacing the pinned certificate ({pinned}): {exc}"
+                "TLS verification failed. Check that the connection address or "
+                f"server_hostname matches the certificate ({hostname}); if the gateway "
+                "certificate changed, verify the new fingerprint before replacing the "
+                f"pinned certificate ({pinned}): {exc}"
             ) from exc
         except requests.exceptions.Timeout as exc:
             raise ConexaNetworkError(
@@ -572,6 +595,21 @@ class ConexaClient:
         """Fetch usage points and select running tariffs, preferring TAF 7."""
 
         return select_active_usage_points(self.get_user_info())
+
+    def get_preferred_usage_points(self) -> list[UsagePoint]:
+        """Fetch one preferred reading view per meter (TAF 7 first).
+
+        Use this when reading values for consumption reporting; unlike
+        :meth:`get_active_usage_points`, it avoids duplicate readings when a
+        meter exposes both TAF 1 and TAF 7.
+        """
+
+        return select_preferred_usage_points(self.get_user_info())
+
+    def get_meter_ids(self) -> list[str]:
+        """Fetch the distinct meter IDs referenced by the gateway's usage points."""
+
+        return list(group_usage_points_by_meter(self.get_user_info()))
 
     def get_usage_point_info(
         self,
@@ -799,26 +837,20 @@ def _coerce_database(database: DatabaseType | str) -> DatabaseType:
         raise ValueError(f"Unknown database {database!r}; allowed values: {allowed}") from exc
 
 
-def create_client_from_env(*, load_env_file: bool = True) -> ConexaClient:
-    """Create a client from ``CONEXA_*`` environment variables.
+def _load_env_file(load_env_file: bool) -> None:
+    if not load_env_file:
+        return
+    try:
+        from dotenv import load_dotenv
+    except ImportError:  # pragma: no cover - dependency is declared
+        logger.debug("python-dotenv is not installed; using process environment only")
+    else:
+        # Load the .env of the caller's working directory, not one that happens
+        # to sit next to this library file. Existing process variables win.
+        load_dotenv(dotenv_path=Path.cwd() / ".env")
 
-    With ``load_env_file=True`` (default), a ``.env`` file is loaded first using
-    python-dotenv. Supported variables are ``CONEXA_IP_ADDRESS``,
-    ``CONEXA_PORT``, ``CONEXA_USERNAME``, ``CONEXA_PASSWORD``,
-    ``CONEXA_SCHEME``, ``CONEXA_API_PATH``, ``CONEXA_CERT_FILE``,
-    ``CONEXA_VERIFY_SSL`` and ``CONEXA_TIMEOUT``.
-    """
 
-    if load_env_file:
-        try:
-            from dotenv import load_dotenv
-        except ImportError:  # pragma: no cover - dependency is declared
-            logger.debug("python-dotenv is not installed; using process environment only")
-        else:
-            # Load the .env of the caller's working directory, not one that happens
-            # to sit next to this library file. Existing process variables win.
-            load_dotenv(dotenv_path=Path.cwd() / ".env")
-
+def _client_from_env(suffix: str = "") -> ConexaClient:
     ip_address = os.getenv("CONEXA_IP_ADDRESS")
     if not ip_address:
         raise ValueError("Environment variable CONEXA_IP_ADDRESS is not set")
@@ -839,14 +871,93 @@ def create_client_from_env(*, load_env_file: bool = True) -> ConexaClient:
     return ConexaClient(
         ip_address=ip_address,
         port=port,
-        username=os.getenv("CONEXA_USERNAME"),
-        password=os.getenv("CONEXA_PASSWORD"),
+        username=os.getenv(f"CONEXA_USERNAME{suffix}"),
+        password=os.getenv(f"CONEXA_PASSWORD{suffix}"),
         cert_file=cert_file,
         verify_ssl=_env_bool("CONEXA_VERIFY_SSL", True),
         timeout=timeout,
         scheme=os.getenv("CONEXA_SCHEME", "https"),
         api_path=os.getenv("CONEXA_API_PATH", DEFAULT_API_PATH),
+        server_hostname=os.getenv("CONEXA_SERVER_HOSTNAME") or None,
     )
 
 
-__all__ = ["ConexaClient", "create_client_from_env"]
+def _numbered_credential_indices() -> list[int]:
+    indices: set[int] = set()
+    pattern = re.compile(r"^CONEXA_(?:USERNAME|PASSWORD)(\d+)$")
+    for key in os.environ:
+        match = pattern.match(key)
+        if match:
+            indices.add(int(match.group(1)))
+    return sorted(indices)
+
+
+def create_clients_from_env(*, load_env_file: bool = True) -> list[ConexaClient]:
+    """Create one client for every configured credential set.
+
+    Numbered pairs like ``CONEXA_USERNAME1``/``CONEXA_PASSWORD1`` and
+    ``CONEXA_USERNAME2``/``CONEXA_PASSWORD2`` are supported alongside the
+    classic unnumbered pair. All clients share the gateway settings
+    ``CONEXA_IP_ADDRESS``, ``CONEXA_PORT``, ``CONEXA_SCHEME``,
+    ``CONEXA_SERVER_HOSTNAME``, ``CONEXA_API_PATH``, ``CONEXA_CERT_FILE``,
+    ``CONEXA_VERIFY_SSL`` and ``CONEXA_TIMEOUT``.
+    """
+
+    _load_env_file(load_env_file)
+    clients: list[ConexaClient] = []
+    classic_configured = any(
+        os.getenv(name) is not None for name in ("CONEXA_USERNAME", "CONEXA_PASSWORD")
+    )
+    if classic_configured:
+        clients.append(_client_from_env())
+    for index in _numbered_credential_indices():
+        clients.append(_client_from_env(str(index)))
+    if not clients:
+        clients.append(_client_from_env())
+    return clients
+
+
+def create_client_from_env(
+    *, load_env_file: bool = True, credential_index: int | None = None
+) -> ConexaClient:
+    """Create a client from ``CONEXA_*`` environment variables.
+
+    With ``load_env_file=True`` (default), a ``.env`` file is loaded first using
+    python-dotenv. Supported variables include ``CONEXA_IP_ADDRESS``,
+    ``CONEXA_PORT``, ``CONEXA_USERNAME``, ``CONEXA_PASSWORD``,
+    ``CONEXA_SERVER_HOSTNAME``, ``CONEXA_SCHEME``, ``CONEXA_API_PATH``,
+    ``CONEXA_CERT_FILE``, ``CONEXA_VERIFY_SSL`` and ``CONEXA_TIMEOUT``.
+
+    Multiple credentials can be configured as ``CONEXA_USERNAME1`` /
+    ``CONEXA_PASSWORD1``, ``CONEXA_USERNAME2`` / ``CONEXA_PASSWORD2``, ...
+    Use :func:`create_clients_from_env` for all pairs, or pass
+    ``credential_index=1`` to select one numbered pair explicitly.
+    """
+
+    _load_env_file(load_env_file)
+    if credential_index is not None:
+        if credential_index < 0:
+            raise ValueError("credential_index must not be negative")
+        suffix = str(credential_index)
+        if not any(
+            os.getenv(f"CONEXA_{prefix}{suffix}") is not None for prefix in ("USERNAME", "PASSWORD")
+        ):
+            raise ValueError(f"No numbered CONEXA credentials found for index {credential_index}")
+        return _client_from_env(suffix)
+
+    if any(os.getenv(name) is not None for name in ("CONEXA_USERNAME", "CONEXA_PASSWORD")):
+        return _client_from_env()
+
+    indices = _numbered_credential_indices()
+    if len(indices) > 1:
+        joined = ", ".join(str(index) for index in indices)
+        raise ValueError(
+            "Multiple numbered CONEXA credential pairs are configured "
+            f"({joined}); use create_clients_from_env() or credential_index=..."
+        )
+    if len(indices) == 1:
+        return _client_from_env(str(indices[0]))
+    return _client_from_env()
+
+
+__all__ = ["ConexaClient", "create_client_from_env", "create_clients_from_env"]

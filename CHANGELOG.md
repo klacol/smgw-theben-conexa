@@ -16,6 +16,13 @@ und dem EnergyManager-C#-Client zusammen.
 - `pyproject.toml`, `uv.lock`, `.python-version`, `py.typed` und MIT-Lizenz
 - Typisierte Exception `ConexaProtocolError`
 - `get_active_usage_points()` und `select_active_usage_points()` (TAF 7 bevorzugt)
+- `get_preferred_usage_points()`, `get_meter_ids()`, `group_usage_points_by_meter()` und
+  `select_preferred_usage_points()` für Multi-Zähler- und Tarifmodelle
+- `UsagePointInfo.channels()` für dynamische, typisierte OBIS-Kanäle mit Scaler/Einheit
+- `server_hostname` und `CONEXA_SERVER_HOSTNAME`: TLS-Prüfung gegen den SAN-Namen bei
+  Verbindung über eine IP-Adresse
+- `create_clients_from_env()` und nummerierte Zugangsdatenpaare
+  (`CONEXA_USERNAME1`/`CONEXA_PASSWORD1`, ...), z. B. für getrennte Bezugs-/Einspeisungskonten
 - Umfangreiche Offline-Test-Suite inkl. lokaler HTTP-, Redirect-, Digest- und
   TLS-/TOFU-Testserver
 
@@ -42,6 +49,7 @@ und dem EnergyManager-C#-Client zusammen.
 - Ungültige JSON-Antworten werden als Protokollfehler statt als Netzwerkfehler gemeldet
 - Fehlende Pflichtstrukturen in Antworten werden nicht mehr still als leere Objekte
   interpretiert
+- Usage Points werden nicht mit Zählern gleichgesetzt; OBIS-Codes bleiben generisch
 - Der frühere Widerspruch zwischen automatischem `.env`-Laden und der Umsetzung ist
   behoben; geladen wird die `.env` des Arbeitsverzeichnisses
 - Globale Unterdrückung der `InsecureRequestWarning` entfernt

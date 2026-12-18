@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from enum import Enum, StrEnum
 from typing import Any
@@ -104,6 +104,7 @@ class Channel:
     obis: str
     scaler: str
     unit: str
+    database: str = ""
 
 
 @dataclass
@@ -116,6 +117,35 @@ class UsagePointInfo:
     transparency_bit: str
     emts: list[str]
     databases: list[dict[str, Any]]
+
+    def channels(self, database: DatabaseType | str | None = None) -> list[Channel]:
+        """Return typed channel definitions for one database (or all databases).
+
+        OBIS codes are deliberately treated as opaque strings; the library does
+        not restrict them to a fixed set such as import/export.
+        """
+
+        selected = database.value if isinstance(database, DatabaseType) else database
+        result: list[Channel] = []
+        for raw_database in self.databases:
+            name = str(raw_database.get("database", ""))
+            if selected is not None and name != selected:
+                continue
+            raw_channels = raw_database.get("channels", [])
+            if not isinstance(raw_channels, list):
+                continue
+            for raw_channel in raw_channels:
+                if not isinstance(raw_channel, Mapping):
+                    continue
+                result.append(
+                    Channel(
+                        obis=str(raw_channel.get("obis", "")),
+                        scaler=str(raw_channel.get("scaler", "")),
+                        unit=str(raw_channel.get("unit", "")),
+                        database=name,
+                    )
+                )
+        return result
 
 
 @dataclass
@@ -173,6 +203,53 @@ def select_active_usage_points(points: Iterable[UsagePoint]) -> list[UsagePoint]
     return preferred + remaining
 
 
+def group_usage_points_by_meter(
+    points: Iterable[UsagePoint],
+) -> dict[str, list[UsagePoint]]:
+    """Group usage points by each meter they reference.
+
+    A gateway may expose more than one meter, and a usage point may reference
+    several meters. The returned mapping therefore keeps all usage points per
+    meter and never assumes "one gateway == one meter".
+    """
+
+    grouped: dict[str, list[UsagePoint]] = {}
+    for point in points:
+        for meter in point.meter:
+            grouped.setdefault(meter.meter_id, []).append(point)
+    return grouped
+
+
+def select_preferred_usage_points(points: Iterable[UsagePoint]) -> list[UsagePoint]:
+    """Select one preferred reading view per meter.
+
+    For each meter, running TAF 7 usage points win over other running tariffs.
+    On the real test gateway TAF 1 and TAF 7 expose the same reading; using this
+    helper avoids counting the same channel twice. Other meters in the same
+    gateway are considered independently.
+    """
+
+    ordered = list(points)
+    grouped = group_usage_points_by_meter(ordered)
+    selected_ids: set[int] = set()
+
+    for meter_points in grouped.values():
+        running = [point for point in meter_points if point.is_running]
+        taf7 = [point for point in running if point.taf_number == "7"]
+        for point in taf7 or running:
+            selected_ids.add(id(point))
+
+    # A usage point without meter metadata cannot be grouped; keep it visible
+    # using the global TAF 7 preference rather than silently dropping it.
+    ungrouped_running = [point for point in ordered if point.is_running and not point.meter]
+    if ungrouped_running:
+        taf7 = [point for point in ungrouped_running if point.taf_number == "7"]
+        for point in taf7 or ungrouped_running:
+            selected_ids.add(id(point))
+
+    return [point for point in ordered if id(point) in selected_ids]
+
+
 __all__ = [
     "BillingPeriod",
     "Certificate",
@@ -187,5 +264,7 @@ __all__ = [
     "SmgwInfo",
     "UsagePoint",
     "UsagePointInfo",
+    "group_usage_points_by_meter",
     "select_active_usage_points",
+    "select_preferred_usage_points",
 ]
