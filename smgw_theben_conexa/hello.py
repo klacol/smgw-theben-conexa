@@ -9,6 +9,7 @@ from contextlib import ExitStack
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from decimal import Decimal
+from time import perf_counter
 from typing import Any
 
 from .client import ConexaClient, create_clients_from_env
@@ -17,6 +18,7 @@ from .measurement import display_unit_name, scale_reading
 from .models import DatabaseType
 from .obis import parse_obis_code
 from .obis_catalog import lookup_obis_code
+from .timings import RequestTiming
 
 try:
     from rich import box
@@ -61,6 +63,8 @@ class HelloSnapshot:
     total_accounts: int = 0
     measurements: list[HelloMeasurement] = field(default_factory=list)
     errors: list[str] = field(default_factory=list)
+    timings: list[RequestTiming] = field(default_factory=list)
+    duration_seconds: float = 0.0
 
 
 def _format_decimal(value: Decimal) -> str:
@@ -114,6 +118,8 @@ def _display_value(raw_value: str, scaler: str, unit_code: str) -> tuple[str, st
 def collect_snapshot(clients: Sequence[ConexaClient]) -> HelloSnapshot:
     """Connect sequentially and read the preferred latest value per active point."""
 
+    started = perf_counter()
+    initial_timing_counts = [len(getattr(client, "timings", [])) for client in clients]
     snapshot = HelloSnapshot(
         queried_at=datetime.now().astimezone(),
         total_accounts=len(clients),
@@ -191,7 +197,72 @@ def collect_snapshot(clients: Sequence[ConexaClient]) -> HelloSnapshot:
     snapshot.measurements = sorted(
         rows.values(), key=lambda row: (row.meter, row.short_obis, row.taf, row.accounts)
     )
+    snapshot.timings = [
+        timing
+        for client, initial_count in zip(clients, initial_timing_counts, strict=True)
+        for timing in getattr(client, "timings", [])[initial_count:]
+    ]
+    snapshot.duration_seconds = perf_counter() - started
     return snapshot
+
+
+def _format_seconds(value: float) -> str:
+    return f"{value:.3f}".replace(".", ",") + " s"
+
+
+def _render_timing(snapshot: HelloSnapshot, console: Console) -> None:
+    if not snapshot.timings:
+        return
+
+    by_method: dict[str, list[RequestTiming]] = {}
+    for timing in snapshot.timings:
+        by_method.setdefault(timing.method, []).append(timing)
+
+    table = Table(
+        title="Zeitprofil",
+        title_style="bold magenta",
+        box=box.SIMPLE_HEAVY,
+        header_style="bold magenta",
+        border_style="magenta",
+        expand=True,
+        padding=(0, 1),
+    )
+    table.add_column("Methode")
+    table.add_column("Aufrufe", justify="right")
+    table.add_column("HTTP", justify="right")
+    table.add_column("Gateway", justify="right")
+    table.add_column("Client", justify="right")
+    table.add_column("Gesamt", justify="right")
+
+    for method, entries in by_method.items():
+        gateway = sum(entry.gateway_seconds for entry in entries)
+        total = sum(entry.total_seconds for entry in entries)
+        table.add_row(
+            method,
+            str(len(entries)),
+            str(sum(entry.http_roundtrips for entry in entries)),
+            _format_seconds(gateway),
+            _format_seconds(sum(entry.client_seconds for entry in entries)),
+            _format_seconds(total),
+        )
+    console.print(table)
+
+    gateway_total = sum(entry.gateway_seconds for entry in snapshot.timings)
+    wall_total = max(snapshot.duration_seconds, gateway_total)
+    client_total = max(0.0, wall_total - gateway_total)
+    gateway_percent = 0.0 if wall_total <= 0 else 100.0 * gateway_total / wall_total
+    client_percent = 0.0 if wall_total <= 0 else 100.0 * client_total / wall_total
+    summary = Text(justify="center")
+    summary.append("Gateway/Netz  ", style="bold")
+    summary.append(_format_seconds(gateway_total), style="bold green")
+    summary.append(f" ({gateway_percent:.1f} %)".replace(".", ","))
+    summary.append("   ·   ")
+    summary.append("Client  ", style="bold")
+    summary.append(_format_seconds(client_total), style="bold cyan")
+    summary.append(f" ({client_percent:.1f} %)".replace(".", ","))
+    summary.append(f"   ·   Gesamt {_format_seconds(wall_total)}", style="dim")
+    console.print(summary)
+    console.print()
 
 
 def render_snapshot(snapshot: HelloSnapshot, console: Console) -> None:
@@ -244,6 +315,8 @@ def render_snapshot(snapshot: HelloSnapshot, console: Console) -> None:
             )
         console.print(table)
         console.print()
+
+    _render_timing(snapshot, console)
 
     if not snapshot.measurements:
         console.print(

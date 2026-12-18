@@ -22,6 +22,7 @@ from smgw_theben_conexa.hello import (
     main,
     render_snapshot,
 )
+from smgw_theben_conexa.timings import RequestTiming
 from tests.factories import (
     reading,
     readings_payload,
@@ -224,6 +225,35 @@ def test_render_snapshot_shows_hint_and_errors() -> None:
 
     assert "Keine Messwerte" in output
     assert "Konto 1: kaputt" in output
+
+
+def test_render_snapshot_prints_gateway_and_client_time_profile() -> None:
+    console, stream = _console()
+    snapshot = collect_snapshot(
+        [
+            StubClient(
+                channels=[{"obis": "0100010800ff", "scaler": "-1", "unit": "30"}],
+                readings=[{"obis": "0100010800ff", "readings": [reading(value="1000")]}],
+            )
+        ]
+    )
+    snapshot.timings = [
+        RequestTiming("smgw-info", 0.5, 0.45, 0.05, 2, 200),
+        RequestTiming("readings", 0.5, 0.4, 0.1, 1, 200),
+    ]
+    snapshot.duration_seconds = 1.1
+
+    render_snapshot(snapshot, console)
+    output = stream.getvalue()
+
+    assert "Zeitprofil" in output
+    assert "smgw-info" in output
+    assert "readings" in output
+    assert "Gateway/Netz" in output
+    assert "0,850 s" in output  # 0.45 + 0.40 gateway seconds
+    assert "77,3 %" in output  # 0.85 / 1.10
+    assert "0,250 s" in output  # wall time minus gateway wait
+    assert "22,7 %" in output
 
 
 def test_main_uses_context_manager_and_returns_zero_on_success(monkeypatch) -> None:

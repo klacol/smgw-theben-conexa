@@ -11,8 +11,9 @@ import asyncio
 import logging
 import os
 import ssl
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from datetime import datetime
+from time import perf_counter
 from typing import Any
 
 import httpx
@@ -51,6 +52,7 @@ from .models import (
     select_active_usage_points,
     select_preferred_usage_points,
 )
+from .timings import RequestTiming
 
 logger = logging.getLogger(__name__)
 
@@ -71,6 +73,27 @@ class ThebenHttpxDigestAuth(httpx.DigestAuth):
     ) -> Any:
         challenge = super()._parse_challenge(request, response, auth_header)
         return challenge._replace(algorithm="MD5")
+
+
+class _TimedAsyncHTTPTransport(httpx.AsyncHTTPTransport):
+    """Async transport that reports the wall time of every HTTP attempt."""
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self._http_timing_callback: Callable[[float], None] | None = None
+
+    def set_http_timing_callback(self, callback: Callable[[float], None] | None) -> None:
+        self._http_timing_callback = callback
+
+    async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+        callback = self._http_timing_callback
+        if callback is None:
+            return await super().handle_async_request(request)
+        started = perf_counter()
+        try:
+            return await super().handle_async_request(request)
+        finally:
+            callback(perf_counter() - started)
 
 
 def _httpx_ssl_context(verify_ssl: bool, cert_file: os.PathLike[str]) -> ssl.SSLContext:
@@ -108,6 +131,8 @@ class AsyncConexaClient(ConexaClient):
         if self.username is not None and self.password is not None:
             auth = ThebenHttpxDigestAuth(self.username, self.password)
 
+        transport = _TimedAsyncHTTPTransport(verify=verify)
+        transport.set_http_timing_callback(self._record_http_roundtrip)
         return httpx.AsyncClient(
             auth=auth,
             headers={
@@ -117,10 +142,33 @@ class AsyncConexaClient(ConexaClient):
             timeout=httpx.Timeout(self.timeout),
             follow_redirects=True,
             max_redirects=5,
-            verify=verify,
+            transport=transport,
         )
 
     async def _post_json(self, method: str, params: dict[str, Any] | None = None) -> dict[str, Any]:
+        started = perf_counter()
+        http_roundtrips: list[float] = []
+        previous_roundtrips = self._active_http_roundtrips
+        self._active_http_roundtrips = http_roundtrips
+        try:
+            return await self._post_json_impl(method, params)
+        finally:
+            total_seconds = perf_counter() - started
+            gateway_seconds = sum(http_roundtrips)
+            self._active_http_roundtrips = previous_roundtrips
+            self.timings.append(
+                RequestTiming(
+                    method=method,
+                    total_seconds=total_seconds,
+                    gateway_seconds=gateway_seconds,
+                    client_seconds=max(0.0, total_seconds - gateway_seconds),
+                    http_roundtrips=len(http_roundtrips),
+                )
+            )
+
+    async def _post_json_impl(
+        self, method: str, params: dict[str, Any] | None = None
+    ) -> dict[str, Any]:
         if not self._session_prepared or self._httpx_client is None:
             raise ConexaAuthenticationError("Not connected; call connect() first")
 

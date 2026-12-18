@@ -130,6 +130,13 @@ def test_async_full_http_flow() -> None:
                 entries = await client.get_log(count=5)
                 assert entries[0].message == "Beispiel-Logeintrag"
                 assert await client.trigger_self_test() is True
+                assert len(client.timings) == 8
+                assert all(timing.http_roundtrips == 1 for timing in client.timings)
+                assert all(timing.gateway_seconds > 0 for timing in client.timings)
+                assert all(
+                    timing.total_seconds >= timing.gateway_seconds for timing in client.timings
+                )
+                assert client.timing_summary.calls == 8
 
     asyncio.run(scenario())
 

@@ -137,6 +137,15 @@ def test_resolved_redirect_url_is_reused_for_later_calls() -> None:
         "smgw-info",
         "user-info",
     ]
+    assert [
+        (timing.method, timing.http_roundtrips, timing.status) for timing in client.timings
+    ] == [
+        ("smgw-info", 2, 200),
+        ("smgw-info", 1, 200),
+        ("user-info", 1, 200),
+    ]
+    assert all(timing.gateway_seconds > 0 for timing in client.timings)
+    assert all(timing.total_seconds >= timing.gateway_seconds for timing in client.timings)
     assert client._resolved_api_url is None  # close() resets the cache
 
 

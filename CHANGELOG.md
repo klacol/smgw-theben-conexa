@@ -40,6 +40,10 @@ und dem EnergyManager-C#-Client zusammen.
   Kontenzusammenführung und deutscher Zahlenformatierung
 - OBIS-Parser akzeptiert COSEM-Logical-Names mit Zählersuffix
   (`0100010800ff.<meter>.sm`)
+- Zeitmessung je API-Aufruf mit `RequestTiming`, `TimingSummary`, `client.timings` und
+  `client.timing_summary`: summiert HTTP-/Gateway-Wartezeit inklusive Redirect- und
+  Digest-Runden und trennt sie von der Client-Verarbeitungszeit
+- `HelloConexa` zeigt ein Zeitprofil je Methode und den Gateway-/Client-Anteil an
 - Umfangreiche Offline-Test-Suite inkl. lokaler HTTP-, Redirect-, Digest- und
   TLS-/TOFU-Testserver
 

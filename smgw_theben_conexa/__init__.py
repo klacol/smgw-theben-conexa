@@ -54,6 +54,7 @@ from .obis_catalog import (
     lookup_obis_code,
     medium_from_obis_code,
 )
+from .timings import RequestTiming, TimingSummary, summarize_timings
 
 __all__ = [
     "BillingPeriod",
@@ -81,8 +82,10 @@ __all__ = [
     "ObisCodeParts",
     "ObisCodeType",
     "Reading",
+    "RequestTiming",
     "SmgwInfo",
     "ThebenDigestAuth",
+    "TimingSummary",
     "UnitInfo",
     "UsagePoint",
     "UsagePointInfo",
@@ -100,6 +103,7 @@ __all__ = [
     "scale_reading",
     "select_active_usage_points",
     "select_preferred_usage_points",
+    "summarize_timings",
 ]
 
 _ASYNC_EXPORTS = {

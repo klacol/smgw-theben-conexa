@@ -16,11 +16,12 @@ import tempfile
 from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from time import perf_counter
 from typing import Any
 
 import requests
 
-from ._transport import TLSAdapter, build_ssl_context
+from ._transport import TimingHTTPAdapter, TLSAdapter, build_ssl_context
 from ._version import __version__
 from .auth import ThebenDigestAuth
 from .exceptions import (
@@ -44,6 +45,7 @@ from .models import (
     select_active_usage_points,
     select_preferred_usage_points,
 )
+from .timings import RequestTiming, TimingSummary, summarize_timings
 
 logger = logging.getLogger(__name__)
 
@@ -579,7 +581,13 @@ class ConexaClient:
         if username is not None and password is not None:
             self.session.auth = ThebenDigestAuth(username, password)
 
+        self.timings: list[RequestTiming] = []
+        self._active_http_roundtrips: list[float] | None = None
         self._mount_tls_adapter()
+        if self.scheme == "http":
+            adapter = TimingHTTPAdapter()
+            adapter.set_http_timing_callback(self._record_http_roundtrip)
+            self.session.mount("http://", adapter)
         self._resolved_api_url: str | None = None
 
         self.user_id: str | None = None
@@ -591,13 +599,16 @@ class ConexaClient:
 
     def _mount_tls_adapter(self) -> None:
         if self.scheme == "https":
-            self.session.mount(
-                "https://",
-                TLSAdapter(
-                    build_ssl_context(self.verify_ssl),
-                    server_hostname=self.server_hostname,
-                ),
+            adapter = TLSAdapter(
+                build_ssl_context(self.verify_ssl),
+                server_hostname=self.server_hostname,
             )
+            adapter.set_http_timing_callback(self._record_http_roundtrip)
+            self.session.mount("https://", adapter)
+
+    def _record_http_roundtrip(self, elapsed: float) -> None:
+        if self._active_http_roundtrips is not None:
+            self._active_http_roundtrips.append(elapsed)
 
     def _infer_server_hostname_from_certificate(self) -> None:
         """Use a unique DNS SAN when connecting by IP and no override is set.
@@ -778,59 +789,90 @@ class ConexaClient:
         if not self._session_prepared:
             raise ConexaAuthenticationError("Not connected; call connect() first")
 
-        # The first request uses the documented entry point and follows its
-        # 307 redirect to a user-specific URL. Reuse that resolved URL for later
-        # calls instead of paying for the redirect round trip every time.
-        url = self._resolved_api_url or f"{self.base_url}{self.api_path}"
-        payload: dict[str, Any] = {"method": method}
-        if params:
-            payload.update(params)
-
-        logger.debug("POST %s method=%s", url, method)
+        started = perf_counter()
+        http_roundtrips: list[float] = []
+        previous_roundtrips = self._active_http_roundtrips
+        self._active_http_roundtrips = http_roundtrips
+        status: int | None = None
         try:
-            response = self.session.post(url, json=payload, timeout=self.timeout)
-        except requests.exceptions.SSLError as exc:
-            pinned = self.cert_file or "<none>"
-            hostname = self.server_hostname or self.ip_address
-            raise ConexaNetworkError(
-                "TLS verification failed. Check that the connection address or "
-                f"server_hostname matches the certificate ({hostname}); if the gateway "
-                "certificate changed, verify the new fingerprint before replacing the "
-                f"pinned certificate ({pinned}): {exc}"
-            ) from exc
-        except requests.exceptions.Timeout as exc:
-            raise ConexaNetworkError(
-                f"Timeout after {self.timeout:g} s while calling {method}"
-            ) from exc
-        except requests.exceptions.RequestException as exc:
-            raise ConexaNetworkError(f"Network error while calling {method}: {exc}") from exc
+            # The first request uses the documented entry point and follows its
+            # 307 redirect to a user-specific URL. Reuse that resolved URL for
+            # later calls instead of paying for the redirect round trip again.
+            url = self._resolved_api_url or f"{self.base_url}{self.api_path}"
+            payload: dict[str, Any] = {"method": method}
+            if params:
+                payload.update(params)
 
-        status = response.status_code
-        if status == 200:
-            self._resolved_api_url = response.url
-        if status == 401:
-            excerpt = _response_excerpt(response)
-            message = f"Authentication failed (HTTP 401) for {method}"
-            if excerpt:
-                message += f": {excerpt}"
-            raise ConexaAuthenticationError(message, status_code=401, response_body=excerpt)
-        if status != 200:
-            excerpt = _response_excerpt(response)
-            hint = _STATUS_MESSAGES.get(status, f"Unexpected HTTP status {status}")
-            message = f"{hint} (HTTP {status}) for {method}"
-            if excerpt:
-                message += f": {excerpt}"
-            raise ConexaAPIError(message, status_code=status, response_body=excerpt)
+            logger.debug("POST %s method=%s", url, method)
+            try:
+                response = self.session.post(url, json=payload, timeout=self.timeout)
+            except requests.exceptions.SSLError as exc:
+                pinned = self.cert_file or "<none>"
+                hostname = self.server_hostname or self.ip_address
+                raise ConexaNetworkError(
+                    "TLS verification failed. Check that the connection address or "
+                    f"server_hostname matches the certificate ({hostname}); if the gateway "
+                    "certificate changed, verify the new fingerprint before replacing the "
+                    f"pinned certificate ({pinned}): {exc}"
+                ) from exc
+            except requests.exceptions.Timeout as exc:
+                raise ConexaNetworkError(
+                    f"Timeout after {self.timeout:g} s while calling {method}"
+                ) from exc
+            except requests.exceptions.RequestException as exc:
+                raise ConexaNetworkError(f"Network error while calling {method}: {exc}") from exc
 
-        try:
-            data = response.json()
-        except ValueError as exc:
-            raise ConexaProtocolError(
-                f"Gateway response for {method} is not valid JSON: {exc}"
-            ) from exc
-        if not isinstance(data, dict):
-            raise ConexaProtocolError(f"Gateway response for {method} is not a JSON object")
-        return data
+            status = response.status_code
+            if status == 200:
+                self._resolved_api_url = response.url
+            if status == 401:
+                excerpt = _response_excerpt(response)
+                message = f"Authentication failed (HTTP 401) for {method}"
+                if excerpt:
+                    message += f": {excerpt}"
+                raise ConexaAuthenticationError(message, status_code=401, response_body=excerpt)
+            if status != 200:
+                excerpt = _response_excerpt(response)
+                hint = _STATUS_MESSAGES.get(status, f"Unexpected HTTP status {status}")
+                message = f"{hint} (HTTP {status}) for {method}"
+                if excerpt:
+                    message += f": {excerpt}"
+                raise ConexaAPIError(message, status_code=status, response_body=excerpt)
+
+            try:
+                data = response.json()
+            except ValueError as exc:
+                raise ConexaProtocolError(
+                    f"Gateway response for {method} is not valid JSON: {exc}"
+                ) from exc
+            if not isinstance(data, dict):
+                raise ConexaProtocolError(f"Gateway response for {method} is not a JSON object")
+            return data
+        finally:
+            total_seconds = perf_counter() - started
+            gateway_seconds = sum(http_roundtrips)
+            self._active_http_roundtrips = previous_roundtrips
+            self.timings.append(
+                RequestTiming(
+                    method=method,
+                    total_seconds=total_seconds,
+                    gateway_seconds=gateway_seconds,
+                    client_seconds=max(0.0, total_seconds - gateway_seconds),
+                    http_roundtrips=len(http_roundtrips),
+                    status=status,
+                )
+            )
+
+    @property
+    def timing_summary(self) -> TimingSummary:
+        """Aggregate timings of all calls made by this client."""
+
+        return summarize_timings(self.timings)
+
+    def reset_timings(self) -> None:
+        """Clear collected request timings without affecting the connection."""
+
+        self.timings.clear()
 
     # ------------------------------------------------------------------
     # API methods

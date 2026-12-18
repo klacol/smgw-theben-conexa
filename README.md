@@ -79,6 +79,11 @@ entfällt der Redirect-Aufwand pro Messwertabruf. `HelloConexa` holt `smgw-info`
 nur für das erste verbundene Konto; weitere Konten validieren sich über ihren ersten
 Datenabruf.
 
+Am Ende zeigt `HelloConexa` ein **Zeitprofil** je Methode sowie die Gesamtaufteilung
+`Gateway/Netz` gegenüber `Client`. Die Gateway-Zeit umfasst alle tatsächlichen HTTP-Runden
+einschließlich TLS, Redirects und Digest-Wiederholungen; die Client-Zeit ist der
+verbleibende Anteil für Aufbereitung, Digest-Berechnung, Parsing und Setup.
+
 ## Schnellstart
 
 Für die TLS-Prüfung muss der verwendete Hostname zum Zertifikat passen. Die CONEXA-Geräte
@@ -367,6 +372,28 @@ dlms_unit_name("30")                                         # 'Wh'
 Messwert aus. Erkannt werden u. a. `30`→Wh/kWh, `27`→W, `31`→VAh/kVAh, `32`→varh/kvarh,
 `33`→A, `35`→V und `44`→Hz. Unbekannte Einheitencodes werden nicht geraten, sondern
 bleiben als `Code <n>` sichtbar.
+
+### Zeitmessung
+
+Jeder Client führt seine Zeitmessungen in `timings`:
+
+```python
+from smgw_theben_conexa import RequestTiming, summarize_timings
+
+for eintrag in client.timings:
+    print(eintrag.method, eintrag.http_roundtrips, eintrag.gateway_seconds, eintrag.client_seconds)
+
+summary = client.timing_summary
+print(summary.calls, summary.gateway_seconds, summary.gateway_percent)
+print(summary.client_seconds, summary.client_percent)
+```
+
+`RequestTiming` enthält `method`, `total_seconds`, `gateway_seconds`, `client_seconds`,
+`http_roundtrips` und den finalen HTTP-`status`. `gateway_seconds` ist die Summe aller
+Transport-Runden; `client_seconds` der Rest bis zum Ende der Methode inklusive
+JSON-Verarbeitung. `client.timing_summary` fasst diese Werte zusammen;
+`client.reset_timings()` leert die Liste. Die Messung ist für den synchronen und den
+asynchronen Client verfügbar.
 
 ### Medium- und OBIS-Codelisten
 
