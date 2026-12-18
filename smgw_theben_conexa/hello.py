@@ -121,15 +121,16 @@ def collect_snapshot(clients: Sequence[ConexaClient]) -> HelloSnapshot:
     rows: dict[tuple[str, str, str, str, str, str], HelloMeasurement] = {}
 
     for account, client in enumerate(clients, start=1):
+        need_gateway_info = snapshot.gateway_id == "—"
         try:
-            client.connect(check_ping=False)
-            info = client.gateway_info or client.get_gateway_info()
+            client.connect(check_ping=False, validate=need_gateway_info)
+            info = client.gateway_info or client.get_gateway_info() if need_gateway_info else None
         except ConexaClientError as exc:
             snapshot.errors.append(f"Konto {account}: {exc}")
             continue
 
         snapshot.connected_accounts += 1
-        if snapshot.gateway_id == "—":
+        if need_gateway_info and info is not None:
             snapshot.gateway_id = info.smgw_id
             snapshot.firmware = info.firmware_info.version
 

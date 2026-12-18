@@ -62,6 +62,9 @@ und dem EnergyManager-C#-Client zusammen.
 - Der alte Import `from conexa_client import ...` bleibt als Shim erhalten
 - Nicht beschreibbarer Standard-TOFU-Ordner fällt auf `.smgw-theben-conexa/` im
   Arbeitsverzeichnis und danach auf das temporäre Verzeichnis zurück
+- Synchroner Client merkt sich nach dem ersten erfolgreichen Redirect die
+  benutzerspezifische Ziel-URL und vermeidet den erneuten `307`-Roundtrip bei jedem
+  weiteren API-Aufruf; `HelloConexa` ruft `smgw-info` nur noch für das erste Konto ab
 
 ### Fixed
 

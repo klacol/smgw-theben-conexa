@@ -580,6 +580,7 @@ class ConexaClient:
             self.session.auth = ThebenDigestAuth(username, password)
 
         self._mount_tls_adapter()
+        self._resolved_api_url: str | None = None
 
         self.user_id: str | None = None
         self.is_connected = False
@@ -777,7 +778,10 @@ class ConexaClient:
         if not self._session_prepared:
             raise ConexaAuthenticationError("Not connected; call connect() first")
 
-        url = f"{self.base_url}{self.api_path}"
+        # The first request uses the documented entry point and follows its
+        # 307 redirect to a user-specific URL. Reuse that resolved URL for later
+        # calls instead of paying for the redirect round trip every time.
+        url = self._resolved_api_url or f"{self.base_url}{self.api_path}"
         payload: dict[str, Any] = {"method": method}
         if params:
             payload.update(params)
@@ -802,6 +806,8 @@ class ConexaClient:
             raise ConexaNetworkError(f"Network error while calling {method}: {exc}") from exc
 
         status = response.status_code
+        if status == 200:
+            self._resolved_api_url = response.url
         if status == 401:
             excerpt = _response_excerpt(response)
             message = f"Authentication failed (HTTP 401) for {method}"
@@ -947,6 +953,7 @@ class ConexaClient:
             self.session.close()
             logger.info("Client session closed")
         self._session_prepared = False
+        self._resolved_api_url = None
         self.is_connected = False
         self.user_id = None
 

@@ -73,6 +73,12 @@ Wh/VAh/varh in kWh/kVAh/kvarh umgerechnet (z. B. Rohwert `12345678`, Scaler `-1`
 Einheitencode `30` → `1.234,5678 kWh`). Fehler eines Kontos werden gesammelt angezeigt,
 die übrigen Konten laufen weiter.
 
+Der erste Request folgt dem `307`-Redirect vom `/smgw/m2m/`-Einstieg zur
+benutzerspezifischen URL; weitere Aufrufe desselben Clients gehen direkt dorthin. So
+entfällt der Redirect-Aufwand pro Messwertabruf. `HelloConexa` holt `smgw-info` außerdem
+nur für das erste verbundene Konto; weitere Konten validieren sich über ihren ersten
+Datenabruf.
+
 ## Schnellstart
 
 Für die TLS-Prüfung muss der verwendete Hostname zum Zertifikat passen. Die CONEXA-Geräte

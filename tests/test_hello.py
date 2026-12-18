@@ -73,11 +73,12 @@ class StubClient:
     def __exit__(self, *args: object) -> None:
         self.exited = True
 
-    def connect(self, check_ping: bool = True) -> bool:
+    def connect(self, check_ping: bool = True, validate: bool = True) -> bool:
         if self.connect_error is not None:
             raise self.connect_error
         assert check_ping is False
-        self.gateway_info = self.info
+        if validate:
+            self.gateway_info = self.info
         return True
 
     def get_gateway_info(self):

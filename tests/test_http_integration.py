@@ -107,6 +107,39 @@ def test_307_redirect_to_user_specific_path_keeps_post_body() -> None:
     assert "authorization" not in server.requests[0]["headers"]
 
 
+def test_resolved_redirect_url_is_reused_for_later_calls() -> None:
+    target = "/smgw/m2m/test-user.sm/json"
+
+    def responder(record: dict[str, Any]) -> tuple[int, Any, Any]:
+        if record["path"] == "/smgw/m2m/":
+            return 307, b"", [("Location", target)]
+        if record["path"] == target:
+            return _gateway(record)
+        return 404, {"error": "not found"}, {}
+
+    with (
+        GatewayServer(responder) as server,
+        ConexaClient("127.0.0.1", port=server.port, scheme="http", timeout=5) as client,
+    ):
+        assert client.connect(check_ping=False) is True
+        assert client.get_gateway_info().smgw_id == "ETHE-TEST-0001"
+        assert client.get_user_info()[0].usage_point_id == "TEST.taf1.sm"
+
+    assert [request["path"] for request in server.requests] == [
+        "/smgw/m2m/",
+        target,
+        target,
+        target,
+    ]
+    assert [request["json"]["method"] for request in server.requests] == [
+        "smgw-info",
+        "smgw-info",
+        "smgw-info",
+        "user-info",
+    ]
+    assert client._resolved_api_url is None  # close() resets the cache
+
+
 def test_direct_api_path_avoids_redirect() -> None:
     target = "/smgw/m2m/test-user.sm/json"
     seen: list[str] = []
