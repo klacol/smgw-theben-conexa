@@ -76,12 +76,27 @@ CONEXA_PASSWORD1=ihr-passwort
 
 `CONEXA_PORT=443` kann unverändert bleiben. Ein zweiter Zugangsdatensatz ist optional: `CONEXA_USERNAME2` und `CONEXA_PASSWORD2` nur ausfüllen, wenn ein weiteres Konto abgefragt werden soll – zum Beispiel ein separater Benutzer für die Einspeisung, der zusätzliche Kanäle wie die Einspeiseenergie freigibt. Die `.env` wird aus dem aktuellen Arbeitsverzeichnis geladen, ist in `.gitignore` eingetragen und sollte nicht eingecheckt werden.
 
-### Kein DHCP vom Netzbetreiber
+### Kein DHCP vom Messstellenbetreiber?
 
-Manche Netzbetreiber aktivieren im HAN-Netz kein DHCP. Dann ist das Gateway über die übliche automatische Netzwerkkonfiguration nicht erreichbar, obwohl die HTTPS-Schnittstelle weiterhin funktioniert. Als Workaround kann ein eigener Router das Netz aufspannen und die
-Adressen per DHCP verteilen; bei uns läuft dafür ein GL.iNet-Reiserouter (z. B. GL-iNet MT300N-V2).
+Manche Messstellenbetreiber aktivieren leider für den HAN-Port kein DHCP, sondern konfigurieren es mit einer statischen IP-Adresse. Das BSI empfiehlt zwar DHCP, aber das wird manchmal nicht umgesetzt. Dann ist das Gateway über die übliche automatische Netzwerkkonfiguration (z.B. über die Fritzbox) nicht auffindbar, obwohl die HTTPS-Schnittstelle weiterhin funktioniert. Als Workaround kann ein eigener Router ein separates Netz aufspannen und über NAT erreichbar machen; bei uns läuft dafür ein GL.iNet-Reiserouter (z. B. GL-iNet MT300N-V2).
 
-Unsere dokumentierte Beispielkonfiguration: Der GL.iNet hat die Start-IP `192.168.8.1`. Im temporären Netz `10.11.121.XXX` verteilt er Adressen von `10.11.121.100` bis `10.11.121.150`, das Gateway ist `10.11.121.1`. Die konkreten Adressen hängen vom jeweiligen Netz ab und sind nur als Orientierung gedacht.
+Der GL.iNet ist dabei **nicht Teil des normalen Haus-LANs**, sondern verbindet zwei getrennte Netze. Die Begriffe LAN und WAN beziehen sich auf seine Ports. Wenn der Messstellenbetreiber z.B. die IP-Adresse 10.11.120.2 vergeben hat, dass ist die Konfiguration so:
+
+```text
+Fritzbox-LAN (Dein Hausnetz, z.B. 192.168.0.0/24)
+  └── WAN-Port des GL.iNet
+        ├── Admin-Oberfläche: 192.168.0.119 (freie IP in Deinem Hausnetz festlegen)
+        ├── NAT-IP des SMGW: 192.168.0.120 (freie IP in Deinem Hausnetz festlegen)
+        └── LAN-Port des GL.iNet: eigenes SMGW-Netz z.B. 10.11.120.0/24 (Netz für die statischer IP des MSB)
+              ├── GL.iNet-LAN 10.11.120.1
+              └── SMGW 10.11.120.2 (statische IP des MSB)
+```
+
+Der WAN-Port steckt also im Fritzbox-LAN, während das SMGW direkt am LAN-Port des Reiserouters hängt. Dieses LAN ist ein eigenes, vom Haus-LAN getrenntes Netz.
+
+Für diese Router-Konfiguration müssen DNAT- und SNAT-Regeln eingerichtet werden, damit Anfragen aus dem Clientnetz korrekt in das SMGW-Netz und zurück übersetzt werden. Das Gateway darf außerdem keine Route ins Internet erhalten – sonst antwortet das SMGW nicht. Das SMGW-Netz muss daher vom Internet-Routing getrennt bleiben.
+
+### Aufruf
 
 `HelloConexa` liest alle konfigurierten Zugangsdaten nacheinander aus (keine parallelen Anfragen), wählt pro Zähler den bevorzugten TAF, skaliert die Rohwerte mit `Decimal` und zeigt die letzten Messwerte gruppiert nach Zähler in der Konsole an. Standardmäßig werden nur lesende Endpunkte aufgerufen; mit `--self-test` kann zusätzlich der Gateway-Selbsttest ausgelöst werden.
 
@@ -100,19 +115,19 @@ Mit Parametern lassen sich Datenbank, Tarife, Zeitraum, Kanäle und Ausgabe steu
 
 ```bash
 # alle aktiven Tarife statt nur den bevorzugten je Zähler
-hello-conexa --all-taf
+uv run hello-conexa --all-taf
 # nur aktive TAF 1 und 7
-hello-conexa --taf 1 --taf 7
+uv run hello-conexa --taf 1 --taf 7
 # Historie der letzten 24 Stunden, nur Wirkenergie Bezug
-hello-conexa --history --obis 1.8.0
+uv run hello-conexa --history --obis 1.8.0
 # eigener Zeitraum; mehr als 31 Tage werden automatisch in zulässige Fenster zerlegt
-hello-conexa --from 2026-01-01T00:00:00Z --to 2026-03-01T00:00:00Z --obis 1.8.0
+uv run hello-conexa --from 2026-01-01T00:00:00Z --to 2026-03-01T00:00:00Z --obis 1.8.0
 # abgeleitete Datenbank und TAF 2
-hello-conexa --database calculated --taf 2 --history
+uv run hello-conexa --database calculated --taf 2 --history
 # Rohwerte, letzte 20 Logbucheinträge und ohne Zeitprofil
-hello-conexa --raw --log 20 --no-timings
+uv run hello-conexa --raw --log 20 --no-timings
 # Gateway-Selbsttest auslösen (höchstens einmal pro 10 Minuten)
-hello-conexa --self-test
+uv run hello-conexa --self-test
 ```
 
 | Option | Wirkung |
