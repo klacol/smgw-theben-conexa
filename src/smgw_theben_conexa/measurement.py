@@ -29,7 +29,10 @@ _UNIT_VAR = UnitInfo("var", "var", vde_uom=63)
 DLMS_UNITS: MappingProxyType[int, UnitInfo] = MappingProxyType(
     {
         8: UnitInfo("°", "°", vde_uom=9),
-        26: UnitInfo("J", "J", vde_uom=31),  # reported by the official HA client library
+        # theben-conexa-smgw 0.4.5 maps 26 to J; DLMS defines 26 as J/h.
+        # Source: https://gitlab.com/michael.dluhosch/theben-conexa-smgw
+        # See src/theben_conexa_smgw/smgw.py#L263 in that package.
+        26: UnitInfo("J", "J", vde_uom=31),
         27: _UNIT_W,
         28: UnitInfo("VA", "VA", vde_uom=61),
         29: _UNIT_VAR,
@@ -37,7 +40,9 @@ DLMS_UNITS: MappingProxyType[int, UnitInfo] = MappingProxyType(
         31: UnitInfo("VAh", "kVAh", -3, vde_uom=71),
         32: UnitInfo("varh", "kvarh", -3, vde_uom=73),
         33: UnitInfo("A", "A", vde_uom=5),
-        34: UnitInfo("J", "J", vde_uom=31),  # Theben TRuDI adapter maps ePhysicalUnits.C to Joule
+        # Theben TRuDI 1.0.18.0 HAN adapter maps ePhysicalUnits.C (34) to Joule.
+        # DLMS defines 34 as Coulomb (C).
+        34: UnitInfo("J", "J", vde_uom=31),
         35: UnitInfo("V", "V", vde_uom=29),
         44: UnitInfo("Hz", "Hz", vde_uom=33),
     }
