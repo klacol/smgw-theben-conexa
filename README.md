@@ -57,10 +57,41 @@ pip install "smgw-theben-conexa[vde]"
 
 ## HelloConexa
 
+### Ersteinrichtung
+
+Vor dem ersten Aufruf im Repository die Vorlage kopieren und mindestens die
+Gateway-IP-Adresse sowie ein Benutzer/Passwort-Paar eintragen:
+
+```powershell
+Copy-Item .env.example .env
+```
+
+Unter macOS/Linux entsprechend:
+
+```bash
+cp .env.example .env
+```
+
+Danach die `.env` öffnen und mindestens diese drei Werte ausfüllen:
+
+```dotenv
+CONEXA_IP_ADDRESS=192.0.2.10
+CONEXA_USERNAME1=ihr-benutzername
+CONEXA_PASSWORD1=ihr-passwort
+```
+
+`CONEXA_PORT=443` kann unverändert bleiben. Ein zweiter Zugangsdatensatz ist optional:
+`CONEXA_USERNAME2` und `CONEXA_PASSWORD2` nur ausfüllen, wenn ein weiteres Konto abgefragt
+werden soll – zum Beispiel ein separater Benutzer für die Einspeisung, der zusätzliche
+Kanäle wie die Einspeiseenergie freigibt. Die `.env` wird aus dem aktuellen
+Arbeitsverzeichnis geladen, ist in `.gitignore` eingetragen und sollte nicht eingecheckt
+werden.
+
 `HelloConexa` liest alle konfigurierten Zugangsdaten nacheinander aus (keine parallelen
 Anfragen), wählt pro Zähler den bevorzugten TAF, skaliert die Rohwerte mit `Decimal` und
-zeigt die letzten Messwerte gruppiert nach Zähler in der Konsole an. Es werden nur lesende
-Endpunkte aufgerufen.
+zeigt die letzten Messwerte gruppiert nach Zähler in der Konsole an. Standardmäßig werden
+nur lesende Endpunkte aufgerufen; mit `--self-test` kann zusätzlich der Gateway-Selbsttest
+ausgelöst werden.
 
 ```bash
 # im Repository mit den Entwicklungsabhängigkeiten
@@ -72,6 +103,38 @@ uv run python hello_conexa.py
 uv pip install "smgw-theben-conexa[hello]"
 hello-conexa
 ```
+
+Mit Parametern lassen sich Datenbank, Tarife, Zeitraum, Kanäle und Ausgabe steuern:
+
+```bash
+# alle aktiven Tarife statt nur den bevorzugten je Zähler
+hello-conexa --all-taf
+# nur aktive TAF 1 und 7
+hello-conexa --taf 1 --taf 7
+# Historie der letzten 24 Stunden, nur Wirkenergie Bezug
+hello-conexa --history --obis 1.8.0
+# eigener Zeitraum; mehr als 31 Tage werden automatisch in zulässige Fenster zerlegt
+hello-conexa --from 2026-01-01T00:00:00Z --to 2026-03-01T00:00:00Z --obis 1.8.0
+# abgeleitete Datenbank und TAF 2
+hello-conexa --database calculated --taf 2 --history
+# Rohwerte, letzte 20 Logbucheinträge und ohne Zeitprofil
+hello-conexa --raw --log 20 --no-timings
+# Gateway-Selbsttest auslösen (höchstens einmal pro 10 Minuten)
+hello-conexa --self-test
+```
+
+| Option | Wirkung |
+| --- | --- |
+| `--database NAME` | Datenbank `origin`, `derived`, `calculated` oder `daily` (Standard: `origin`) |
+| `--all-taf` | alle aktiven Tarifanwendungsfälle statt nur den bevorzugten je Zähler lesen |
+| `--taf TAF` | auf aktive Usage Points mit dieser TAF-Nummer einschränken; mehrfach angebbar |
+| `--history` | alle Messwerte statt nur den letzten Wert lesen; ohne Zeitraum die letzten 24 Stunden |
+| `--from ISO-ZEIT`, `--to ISO-ZEIT` | eigenen historischen Zeitraum setzen; beide Angaben erforderlich |
+| `--obis OBIS ...` | auf OBIS-Codes in Kurz-, Voll- oder Hexform filtern; mehrere möglich |
+| `--raw` | Rohwerte ohne Scaler- und Einheitenumrechnung anzeigen |
+| `--log [N]` | die letzten `N` Logbucheinträge anzeigen (ohne `N`: 20) |
+| `--self-test` | Gateway-Selbsttest auslösen; schreibt ins Log und ist kein rein lesender Aufruf |
+| `--no-timings` | das Zeitprofil am Ende nicht anzeigen |
 
 Die Ausgabe enthält Gateway-ID, Firmware, Zähler, verbundene Konten und je Messwert:
 OBIS-Kurz- und Hexform, Klartextname aus dem OBIS-Katalog, skalierten Wert mit Einheit,
@@ -90,6 +153,14 @@ Am Ende zeigt `HelloConexa` ein **Zeitprofil** je Methode sowie die Gesamtauftei
 `Gateway/Netz` gegenüber `Client`. Die Gateway-Zeit umfasst alle tatsächlichen HTTP-Runden
 einschließlich TLS, Redirects und Digest-Wiederholungen; die Client-Zeit ist der
 verbleibende Anteil für Aufbereitung, Digest-Berechnung, Parsing und Setup.
+
+Die Theben CONEXA 3.0 antwortet sehr langsam: In unseren Messungen werden rund
+95 % der Abfragezeit durch das Gerät verursacht, nur ein kleiner Rest entfällt auf
+den Client. Eine Live-Abfrage – etwa der aktuellen Wirkleistung als Messung der
+Einspeiseleistung zur Steuerung eines Wechselrichters – ist mit dem derzeitigen
+Setting über den HAN-Port deshalb nicht praktikabel. Die Bibliothek eignet sich
+eher für Momentaufnahmen und periodische Abfragen als für eine verzögerungsfreie
+Live-Anzeige oder Regelung.
 
 ## Schnellstart
 

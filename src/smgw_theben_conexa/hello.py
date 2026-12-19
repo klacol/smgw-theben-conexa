@@ -14,7 +14,8 @@ from typing import Any
 
 from .client import ConexaClient, create_clients_from_env
 from .exceptions import ConexaClientError
-from .measurement import display_unit_name, scale_reading
+from .history import collect_readings
+from .measurement import display_unit_name, dlms_unit_name, scale_reading
 from .models import DatabaseType
 from .obis import parse_obis_code
 from .obis_catalog import lookup_obis_code
@@ -52,9 +53,34 @@ class HelloMeasurement:
         return f"{self.value} {self.unit}".strip()
 
 
+@dataclass(frozen=True, slots=True)
+class HelloOptions:
+    """Optional query settings for one HelloConexa snapshot."""
+
+    database: DatabaseType = DatabaseType.ORIGIN
+    all_tariffs: bool = False
+    tariffs: frozenset[str] = frozenset()
+    history: bool = False
+    from_time: str | None = None
+    to_time: str | None = None
+    obis_filters: tuple[str, ...] = ()
+    raw: bool = False
+    log_count: int | None = None
+
+
+@dataclass(slots=True)
+class HelloLogEntry:
+    """One gateway log entry shown by HelloConexa."""
+
+    account: int
+    time: str
+    level: str
+    message: str
+
+
 @dataclass(slots=True)
 class HelloSnapshot:
-    """Everything HelloConexa knows after one read-only polling run."""
+    """Everything HelloConexa knows after one polling run."""
 
     queried_at: datetime
     gateway_id: str = "—"
@@ -65,6 +91,11 @@ class HelloSnapshot:
     errors: list[str] = field(default_factory=list)
     timings: list[RequestTiming] = field(default_factory=list)
     duration_seconds: float = 0.0
+    log_entries: list[HelloLogEntry] = field(default_factory=list)
+    self_test_triggered: bool | None = None
+    database: str = DatabaseType.ORIGIN.value
+    reading_scope: str = "letzter Wert"
+    raw: bool = False
 
 
 def _format_decimal(value: Decimal) -> str:
@@ -115,14 +146,69 @@ def _display_value(raw_value: str, scaler: str, unit_code: str) -> tuple[str, st
     return _format_decimal(scaled), unit
 
 
-def collect_snapshot(clients: Sequence[ConexaClient]) -> HelloSnapshot:
-    """Connect sequentially and read the preferred latest value per active point."""
+def _display_raw(raw_value: str, unit_code: str) -> tuple[str, str]:
+    """Return the unscaled reading and its raw DLMS unit symbol."""
+
+    unit = dlms_unit_name(unit_code) or (f"Code {unit_code}" if unit_code else "")
+    return raw_value, unit
+
+
+def _normalize_obis_filters(filters: Sequence[str]) -> frozenset[str]:
+    """Accept short, full and hex OBIS notation as equivalent filter values."""
+
+    normalized: set[str] = set()
+    for raw in filters:
+        candidate = raw.strip().lower()
+        if not candidate:
+            continue
+        normalized.add(candidate)
+        try:
+            parsed = parse_obis_code(raw)
+        except (TypeError, ValueError):
+            continue
+        normalized.add(parsed.to_short_string().lower())
+        normalized.add(parsed.to_hex_string().lower())
+    return frozenset(normalized)
+
+
+def _matches_obis(obis: str, normalized_filters: frozenset[str]) -> bool:
+    if not normalized_filters:
+        return True
+    if obis.lower() in normalized_filters:
+        return True
+    try:
+        short = parse_obis_code(obis).to_short_string().lower()
+    except (TypeError, ValueError):
+        return False
+    return short in normalized_filters
+
+
+def collect_snapshot(
+    clients: Sequence[ConexaClient],
+    *,
+    options: HelloOptions | None = None,
+) -> HelloSnapshot:
+    """Connect sequentially and read the selected values from each active point."""
 
     started = perf_counter()
+    options = options or HelloOptions()
+    if (options.from_time is None) != (options.to_time is None):
+        msg = "from_time and to_time must be supplied together"
+        raise ValueError(msg)
+    if options.history and options.from_time is not None and options.to_time is not None:
+        reading_scope = f"{options.from_time} bis {options.to_time}"
+    elif options.history:
+        reading_scope = "letzte 24 Stunden"
+    else:
+        reading_scope = "letzter Wert"
+    normalized_filters = _normalize_obis_filters(options.obis_filters)
     initial_timing_counts = [len(getattr(client, "timings", [])) for client in clients]
     snapshot = HelloSnapshot(
         queried_at=datetime.now().astimezone(),
         total_accounts=len(clients),
+        database=options.database.value,
+        reading_scope=reading_scope,
+        raw=options.raw,
     )
     rows: dict[tuple[str, str, str, str, str, str], HelloMeasurement] = {}
 
@@ -140,42 +226,95 @@ def collect_snapshot(clients: Sequence[ConexaClient]) -> HelloSnapshot:
             snapshot.gateway_id = info.smgw_id
             snapshot.firmware = info.firmware_info.version
 
+        if options.log_count is not None:
+            try:
+                log_entries = client.get_log(count=options.log_count)
+            except ConexaClientError as exc:
+                snapshot.errors.append(f"Konto {account}: {exc}")
+            else:
+                snapshot.log_entries.extend(
+                    HelloLogEntry(
+                        account=account,
+                        time=entry.time,
+                        level=entry.level,
+                        message=entry.message,
+                    )
+                    for entry in log_entries
+                )
+
         try:
-            points = client.get_preferred_usage_points()
+            if options.all_tariffs or options.tariffs:
+                points = client.get_active_usage_points()
+            else:
+                points = client.get_preferred_usage_points()
         except ConexaClientError as exc:
             snapshot.errors.append(f"Konto {account}: {exc}")
             continue
 
         for point in points:
+            if options.tariffs and point.taf_number not in options.tariffs:
+                continue
             try:
-                details = client.get_usage_point_info(point.usage_point_id, DatabaseType.ORIGIN)
-                channels = details.channels(DatabaseType.ORIGIN)
-                by_obis: dict[str, list[Any]] = defaultdict(list)
-                for channel in channels:
-                    by_obis[channel.obis].append(channel)
-                requested = list(
-                    dict.fromkeys(channel.obis for channel in channels if channel.obis)
-                )
-                readings = client.get_readings(
-                    point.usage_point_id,
-                    DatabaseType.ORIGIN,
-                    channels=requested or None,
-                    last_reading=True,
-                )
+                details = client.get_usage_point_info(point.usage_point_id, options.database)
             except ConexaClientError as exc:
+                snapshot.errors.append(f"Konto {account}: {exc}")
+                continue
+
+            channels = [
+                channel
+                for channel in details.channels(options.database)
+                if channel.obis and _matches_obis(channel.obis, normalized_filters)
+            ]
+            if normalized_filters and not channels:
+                continue
+
+            by_obis: dict[str, list[Any]] = defaultdict(list)
+            for channel in channels:
+                by_obis[channel.obis].append(channel)
+            requested = list(dict.fromkeys(channel.obis for channel in channels if channel.obis))
+            try:
+                if (
+                    options.history
+                    and options.from_time is not None
+                    and options.to_time is not None
+                ):
+                    readings = collect_readings(
+                        client,
+                        point.usage_point_id,
+                        options.database,
+                        requested or None,
+                        fromtime=options.from_time,
+                        totime=options.to_time,
+                    )
+                else:
+                    readings = client.get_readings(
+                        point.usage_point_id,
+                        options.database,
+                        channels=requested or None,
+                        last_reading=not options.history,
+                    )
+            except (ConexaClientError, ValueError) as exc:
                 snapshot.errors.append(f"Konto {account}: {exc}")
                 continue
 
             meter = ", ".join(item.meter_id for item in point.meter) or "—"
             for channel_readings in readings:
+                if normalized_filters and not _matches_obis(
+                    channel_readings.obis, normalized_filters
+                ):
+                    continue
                 metadata = by_obis.get(channel_readings.obis, [None])[0]
                 short_obis, name = _obis_details(channel_readings.obis)
                 for reading in channel_readings.readings:
-                    value, unit = _display_value(
-                        reading.value,
-                        metadata.scaler if metadata is not None else "0",
-                        metadata.unit if metadata is not None else "",
-                    )
+                    unit_code = metadata.unit if metadata is not None else ""
+                    if options.raw:
+                        value, unit = _display_raw(reading.value, unit_code)
+                    else:
+                        value, unit = _display_value(
+                            reading.value,
+                            metadata.scaler if metadata is not None else "0",
+                            unit_code,
+                        )
                     captured = reading.capture_time or reading.target_time
                     key = (meter, channel_readings.obis, value, unit, captured, point.taf_number)
                     row = rows.get(key)
@@ -265,7 +404,40 @@ def _render_timing(snapshot: HelloSnapshot, console: Console) -> None:
     console.print()
 
 
-def render_snapshot(snapshot: HelloSnapshot, console: Console) -> None:
+def _render_log(snapshot: HelloSnapshot, console: Console) -> None:
+    if not snapshot.log_entries:
+        return
+
+    table = Table(
+        title="Logbuch",
+        title_style="bold yellow",
+        box=box.ROUNDED,
+        header_style="bold yellow",
+        border_style="yellow",
+        expand=True,
+        padding=(0, 1),
+    )
+    table.add_column("Konto", justify="center", no_wrap=True)
+    table.add_column("Zeit", no_wrap=True)
+    table.add_column("Level", no_wrap=True)
+    table.add_column("Meldung")
+    for entry in snapshot.log_entries:
+        table.add_row(
+            str(entry.account),
+            _format_capture_time(entry.time),
+            entry.level,
+            entry.message,
+        )
+    console.print(table)
+    console.print()
+
+
+def render_snapshot(
+    snapshot: HelloSnapshot,
+    console: Console,
+    *,
+    show_timings: bool = True,
+) -> None:
     """Print a HelloConexa snapshot using Rich tables and panels."""
 
     banner = Text()
@@ -281,6 +453,8 @@ def render_snapshot(snapshot: HelloSnapshot, console: Console) -> None:
     meta.add_row("Firmware", snapshot.firmware)
     meta.add_row("Zähler", ", ".join(meters) or "—")
     meta.add_row("Konten", f"{snapshot.connected_accounts} von {snapshot.total_accounts} verbunden")
+    meta.add_row("Datenbank", snapshot.database)
+    meta.add_row("Zeitraum", snapshot.reading_scope)
     meta.add_row("Abfrage", snapshot.queried_at.astimezone().strftime("%d.%m.%Y %H:%M:%S %z"))
     console.print(meta)
     console.print()
@@ -316,7 +490,18 @@ def render_snapshot(snapshot: HelloSnapshot, console: Console) -> None:
         console.print(table)
         console.print()
 
-    _render_timing(snapshot, console)
+    _render_log(snapshot, console)
+    if snapshot.self_test_triggered is True:
+        console.print(
+            Panel(
+                "Der Gateway-Selbsttest wurde ausgelöst.",
+                title="Selbsttest",
+                border_style="yellow",
+            )
+        )
+        console.print()
+    if show_timings:
+        _render_timing(snapshot, console)
 
     if not snapshot.measurements:
         console.print(
@@ -330,10 +515,41 @@ def render_snapshot(snapshot: HelloSnapshot, console: Console) -> None:
             title_align="left",
         )
         console.print(error_panel)
+    value_note = "Rohwerte ohne Scaler" if snapshot.raw else "Energie in kWh"
     console.print(
-        "[dim]Quelle: Theben CONEXA 3.0, direkt vom Gateway · Energie in kWh · "
+        f"[dim]Quelle: Theben CONEXA 3.0, direkt vom Gateway · {value_note} · "
         "Erfassungszeit in lokaler Zeit[/dim]"
     )
+
+
+def _positive_int(raw: str) -> int:
+    try:
+        value = int(raw)
+    except ValueError as exc:
+        msg = f"ungültige positive Zahl: {raw!r}"
+        raise argparse.ArgumentTypeError(msg) from exc
+    if value <= 0:
+        msg = f"ungültige positive Zahl: {raw!r}"
+        raise argparse.ArgumentTypeError(msg)
+    return value
+
+
+def _run_self_test(clients: Sequence[ConexaClient], snapshot: HelloSnapshot) -> None:
+    if not clients or snapshot.connected_accounts == 0:
+        snapshot.self_test_triggered = False
+        snapshot.errors.append("Selbsttest: kein verbundenes Konto")
+        return
+    client = next(
+        (candidate for candidate in clients if getattr(candidate, "is_connected", False)),
+        clients[0],
+    )
+    try:
+        client.trigger_self_test()
+    except ConexaClientError as exc:
+        snapshot.self_test_triggered = False
+        snapshot.errors.append(f"Selbsttest: {exc}")
+    else:
+        snapshot.self_test_triggered = True
 
 
 def main(argv: Sequence[str] | None = None, *, console: Console | None = None) -> int:
@@ -341,9 +557,98 @@ def main(argv: Sequence[str] | None = None, *, console: Console | None = None) -
 
     parser = argparse.ArgumentParser(
         prog="hello-conexa",
-        description="Theben CONEXA 3.0 auslesen und die letzten Messwerte schön anzeigen.",
+        description=(
+            "Theben CONEXA 3.0 auslesen und aktuelle oder historische Messwerte "
+            "übersichtlich anzeigen."
+        ),
+        epilog=(
+            "Ersteinrichtung: .env.example als .env kopieren und darin "
+            "CONEXA_IP_ADDRESS sowie mindestens CONEXA_USERNAME1 und "
+            "CONEXA_PASSWORD1 eintragen."
+        ),
     )
-    parser.parse_args(argv)
+    parser.add_argument(
+        "--database",
+        choices=[database.value for database in DatabaseType],
+        default=DatabaseType.ORIGIN.value,
+        help="Messdatenbank (Standard: origin).",
+    )
+    parser.add_argument(
+        "--all-taf",
+        action="store_true",
+        help="Alle aktiven Tarifanwendungsfälle statt nur den bevorzugten je Zähler lesen.",
+    )
+    parser.add_argument(
+        "--taf",
+        action="append",
+        default=[],
+        metavar="TAF",
+        help="Nur aktive Usage Points mit dieser TAF-Nummer lesen (mehrfach angebbar).",
+    )
+    parser.add_argument(
+        "--history",
+        action="store_true",
+        help="Alle Messwerte statt nur den letzten Wert lesen (ohne Zeitraum: letzte 24 Stunden).",
+    )
+    parser.add_argument(
+        "--from",
+        dest="from_time",
+        metavar="ISO-ZEIT",
+        help="Historischer Beginn, z. B. 2026-01-01T00:00:00Z (benötigt --to).",
+    )
+    parser.add_argument(
+        "--to",
+        dest="to_time",
+        metavar="ISO-ZEIT",
+        help="Historisches Ende, z. B. 2026-01-31T23:59:59Z (benötigt --from).",
+    )
+    parser.add_argument(
+        "--obis",
+        nargs="+",
+        action="extend",
+        default=[],
+        metavar="OBIS",
+        help="Nur diese OBIS-Codes lesen (Kurz-, Voll- oder Hexform; mehrere möglich).",
+    )
+    parser.add_argument(
+        "--raw",
+        action="store_true",
+        help="Rohwerte ohne Scaler-Umrechnung anzeigen.",
+    )
+    parser.add_argument(
+        "--log",
+        dest="log_count",
+        nargs="?",
+        const=20,
+        type=_positive_int,
+        metavar="N",
+        help="Die letzten N Gateway-Logbucheinträge anzeigen (ohne N: 20).",
+    )
+    parser.add_argument(
+        "--self-test",
+        action="store_true",
+        help="Gateway-Selbsttest auslösen (schreibt ins Log; höchstens einmal alle 10 Minuten).",
+    )
+    parser.add_argument(
+        "--no-timings",
+        action="store_true",
+        help="Das Zeitprofil am Ende nicht anzeigen.",
+    )
+    arguments = parser.parse_args(argv)
+    if (arguments.from_time is None) != (arguments.to_time is None):
+        parser.error("--from und --to müssen gemeinsam angegeben werden")
+
+    options = HelloOptions(
+        database=DatabaseType(arguments.database),
+        all_tariffs=arguments.all_taf,
+        tariffs=frozenset(arguments.taf),
+        history=arguments.history or arguments.from_time is not None,
+        from_time=arguments.from_time,
+        to_time=arguments.to_time,
+        obis_filters=tuple(arguments.obis),
+        raw=arguments.raw,
+        log_count=arguments.log_count,
+    )
     active_console = console or Console()
 
     try:
@@ -355,8 +660,14 @@ def main(argv: Sequence[str] | None = None, *, console: Console | None = None) -
     with ExitStack() as stack:
         for client in clients:
             stack.enter_context(client)
-        snapshot = collect_snapshot(clients)
-    render_snapshot(snapshot, active_console)
+        snapshot = collect_snapshot(clients, options=options)
+        if arguments.self_test:
+            _run_self_test(clients, snapshot)
+    render_snapshot(
+        snapshot,
+        active_console,
+        show_timings=not arguments.no_timings,
+    )
     return 0 if snapshot.connected_accounts == len(clients) and not snapshot.errors else 1
 
 

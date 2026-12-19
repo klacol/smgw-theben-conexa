@@ -6,6 +6,11 @@ die Versionierung folgt [Semantic Versioning](https://semver.org/lang/de/).
 
 ## Unreleased
 
+### Added
+
+- `hello-conexa`: CLI-Optionen für Datenbank, TAF-Auswahl, Historie und Zeitraum,
+  OBIS-Filter, Rohwerte, Logbuch, Selbsttest und ausblendbares Zeitprofil
+
 ### Changed
 
 - Mindestanforderung auf Python 3.13 angehoben; Python 3.11 und 3.12 werden nicht
