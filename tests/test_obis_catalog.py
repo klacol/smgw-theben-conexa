@@ -18,18 +18,23 @@ from smgw_theben_conexa import (
 )
 
 
-def test_medium_enum_matches_energy_manager_values() -> None:
+def test_medium_enum_matches_obis_group_a_values() -> None:
     assert [(member.name, member.value) for member in Medium] == [
         ("ABSTRACT", 0),
         ("ELECTRICITY", 1),
+        ("HEAT_COST_ALLOCATOR", 4),
+        ("COOLING", 5),
         ("HEAT", 6),
         ("GAS", 7),
-        ("WATER", 8),
-        ("COMPRESSED_AIR", 9),
+        ("COLD_WATER", 8),
+        ("HOT_WATER", 9),
+        ("OTHER", 15),
     ]
-    assert len(MEDIUM_LABELS) == 6
+    assert len(MEDIUM_LABELS) == 9
     assert MEDIUM_LABELS[Medium.ELECTRICITY] == "Elektrizität / Strom"
-    assert MEDIUM_LABELS[Medium.HEAT] == "Wärme / Kälte"
+    assert MEDIUM_LABELS[Medium.HEAT] == "Wärme"
+    assert MEDIUM_LABELS[Medium.HOT_WATER] == "Warmwasser"
+    assert MEDIUM_LABELS[Medium.OTHER] == "Sonstige Medien"
 
 
 def test_energy_direction_enum_matches_energy_manager_values() -> None:
@@ -193,8 +198,11 @@ def test_unknown_or_invalid_lookup_returns_none() -> None:
         ("2.8.0", Medium.ELECTRICITY),
         ("0600010800ff", Medium.HEAT),
         ("7-0:1.8.0*255", Medium.GAS),
-        ("0800010800ff", Medium.WATER),
-        ("0900010800ff", Medium.COMPRESSED_AIR),
+        ("0400010800ff", Medium.HEAT_COST_ALLOCATOR),
+        ("0500010800ff", Medium.COOLING),
+        ("0800010800ff", Medium.COLD_WATER),
+        ("0900010800ff", Medium.HOT_WATER),
+        ("0f00010800ff", Medium.OTHER),
         ("0000010800ff", Medium.ABSTRACT),
     ],
 )

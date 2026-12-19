@@ -425,7 +425,8 @@ medium_from_obis_code("0600010800ff")  # Medium.HEAT
 lookup_obis_code("1.8.0", medium=Medium.HEAT)  # None (kein Standard-Eintrag)
 ```
 
-- `Medium`: `ABSTRACT=0`, `ELECTRICITY=1`, `HEAT=6`, `GAS=7`, `WATER=8`, `COMPRESSED_AIR=9`
+- `Medium`: `ABSTRACT=0`, `ELECTRICITY=1`, `HEAT_COST_ALLOCATOR=4`, `COOLING=5`,
+  `HEAT=6`, `GAS=7`, `COLD_WATER=8`, `HOT_WATER=9`, `OTHER=15`
 - `EnergyDirection`: `CONSUMPTION`, `FEED_IN`, `PRODUCTION`, `CHARGING`, `DISCHARGING`
 - `ObisCodeType`: Kategorien z. B. `POWER_CURRENT`,
   `HEAT_ENERGY_TOTAL`, `OTHER`

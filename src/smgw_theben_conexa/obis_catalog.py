@@ -14,14 +14,17 @@ from .obis import ObisCodeParts, parse_obis_code
 
 
 class Medium(IntEnum):
-    """Medium code (OBIS group A) according to IEC 62056-61."""
+    """Medium code (OBIS group A) according to IEC 62056-6-1."""
 
     ABSTRACT = 0
     ELECTRICITY = 1
+    HEAT_COST_ALLOCATOR = 4
+    COOLING = 5
     HEAT = 6
     GAS = 7
-    WATER = 8
-    COMPRESSED_AIR = 9
+    COLD_WATER = 8
+    HOT_WATER = 9
+    OTHER = 15
 
 
 class EnergyDirection(IntEnum):
@@ -61,12 +64,15 @@ class ObisCodeType(IntEnum):
 
 MEDIUM_LABELS: MappingProxyType[Medium, str] = MappingProxyType(
     {
-        Medium.ABSTRACT: "Kein Medium / nicht spezifiziert",
+        Medium.ABSTRACT: "Abstrakte Objekte / kein Medium",
         Medium.ELECTRICITY: "Elektrizität / Strom",
-        Medium.HEAT: "Wärme / Kälte",
+        Medium.HEAT_COST_ALLOCATOR: "Wärme-Kostenverteiler",
+        Medium.COOLING: "Kälte",
+        Medium.HEAT: "Wärme",
         Medium.GAS: "Gas",
-        Medium.WATER: "Wasser",
-        Medium.COMPRESSED_AIR: "Pressluft",
+        Medium.COLD_WATER: "Kaltwasser",
+        Medium.HOT_WATER: "Warmwasser",
+        Medium.OTHER: "Sonstige Medien",
     }
 )
 
