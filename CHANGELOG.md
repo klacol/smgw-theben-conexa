@@ -10,6 +10,9 @@ die Versionierung folgt [Semantic Versioning](https://semver.org/lang/de/).
 
 - Mindestanforderung auf Python 3.13 angehoben; Python 3.11 und 3.12 werden nicht
   mehr unterstützt
+- `Medium`-Enum an OBIS-Gruppe A ausgerichtet: Wärme-Kostenverteiler, Kälte,
+  Kalt-/Warmwasser und sonstige Medien ergänzt; `COMPRESSED_AIR=9` war falsch und
+  entfällt ebenso wie `WATER` zugunsten von `COLD_WATER`
 
 ## [0.2.0] – 2026-12-18
 
