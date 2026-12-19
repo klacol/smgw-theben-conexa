@@ -3,23 +3,18 @@
 [![PyPI](https://img.shields.io/pypi/v/smgw-theben-conexa)](https://pypi.org/project/smgw-theben-conexa/)
 [![CI](https://github.com/klacol/smgw-theben-conexa/actions/workflows/ci.yml/badge.svg)](https://github.com/klacol/smgw-theben-conexa/actions/workflows/ci.yml)
 
-Eigenständige Python-Bibliothek für das **Theben CONEXA 3.0 Smart Meter Gateway** über die
-M2M-Schnittstelle **IF_GW_CON**. Sie ist unabhängig nutzbar.
+Eigenständige Python-Bibliothek für das **Theben CONEXA 3.0 Smart Meter Gateway** über die M2M-Schnittstelle **IF_GW_CON**. Sie ist unabhängig nutzbar.
 
 > Inoffizielles Community-Projekt – nicht mit Theben oder der Theben AG verbunden.
 
 ## Funktionen
 
-- Alle dokumentierten IF_GW_CON-Methoden:
-  `smgw-info`, `user-info`, `usage-point-info`, `log`, `readings` und `self-test`
+- Alle dokumentierten IF_GW_CON-Methoden: `smgw-info`, `user-info`, `usage-point-info`, `log`, `readings` und `self-test`
 - Typisierte Dataclasses für Antworten und eigene Exception-Hierarchie
 - **HTTPS als Standard**, TLS-Mindestversion 1.2 und explizites `scheme="http"` nur auf Wunsch
-- **TOFU-Zertifikatspinning**: Das Gateway-Zertifikat wird beim ersten Kontakt geladen, im
-  Benutzerprofil gespeichert und danach als Trust Anchor verwendet
-- **Theben-Digest-Workaround**: Die Digest-Authentifizierung erzwingt MD5, weil die Firmware
-  MD5 und SHA-256 anbietet, aber nur MD5 korrekt akzeptiert
-- Korrektes `channels`-Format (`{"obis": "..."}`), UTC-normalisierte Zeitstempel,
-  24-Stunden-Default für Readings und lokale Prüfung des 31-Tage-Limits
+- **TOFU-Zertifikatspinning**: Das Gateway-Zertifikat wird beim ersten Kontakt geladen, im Benutzerprofil gespeichert und danach als Trust Anchor verwendet
+- **Theben-Digest-Workaround**: Die Digest-Authentifizierung erzwingt MD5, weil die Firmware MD5 und SHA-256 anbietet, aber nur MD5 korrekt akzeptiert
+- Korrektes `channels`-Format (`{"obis": "..."}`), UTC-normalisierte Zeitstempel, 24-Stunden-Default für Readings und lokale Prüfung des 31-Tage-Limits
 - `python-dotenv`-Unterstützung für `CONEXA_*`-Variablen
 - Optionaler **Async-Client auf Basis von httpx** für asyncio und Home-Assistant-Anwendungen
 - **HelloConexa**-Konsolenclient mit Rich-Tabellen, Scaler-Umrechnung und Einheitenanzeige
@@ -59,8 +54,7 @@ pip install "smgw-theben-conexa[vde]"
 
 ### Ersteinrichtung
 
-Vor dem ersten Aufruf im Repository die Vorlage kopieren und mindestens die
-Gateway-IP-Adresse sowie ein Benutzer/Passwort-Paar eintragen:
+Vor dem ersten Aufruf im Repository die Vorlage kopieren und mindestens die Gateway-IP-Adresse sowie ein Benutzer/Passwort-Paar eintragen:
 
 ```powershell
 Copy-Item .env.example .env
@@ -80,18 +74,16 @@ CONEXA_USERNAME1=ihr-benutzername
 CONEXA_PASSWORD1=ihr-passwort
 ```
 
-`CONEXA_PORT=443` kann unverändert bleiben. Ein zweiter Zugangsdatensatz ist optional:
-`CONEXA_USERNAME2` und `CONEXA_PASSWORD2` nur ausfüllen, wenn ein weiteres Konto abgefragt
-werden soll – zum Beispiel ein separater Benutzer für die Einspeisung, der zusätzliche
-Kanäle wie die Einspeiseenergie freigibt. Die `.env` wird aus dem aktuellen
-Arbeitsverzeichnis geladen, ist in `.gitignore` eingetragen und sollte nicht eingecheckt
-werden.
+`CONEXA_PORT=443` kann unverändert bleiben. Ein zweiter Zugangsdatensatz ist optional: `CONEXA_USERNAME2` und `CONEXA_PASSWORD2` nur ausfüllen, wenn ein weiteres Konto abgefragt werden soll – zum Beispiel ein separater Benutzer für die Einspeisung, der zusätzliche Kanäle wie die Einspeiseenergie freigibt. Die `.env` wird aus dem aktuellen Arbeitsverzeichnis geladen, ist in `.gitignore` eingetragen und sollte nicht eingecheckt werden.
 
-`HelloConexa` liest alle konfigurierten Zugangsdaten nacheinander aus (keine parallelen
-Anfragen), wählt pro Zähler den bevorzugten TAF, skaliert die Rohwerte mit `Decimal` und
-zeigt die letzten Messwerte gruppiert nach Zähler in der Konsole an. Standardmäßig werden
-nur lesende Endpunkte aufgerufen; mit `--self-test` kann zusätzlich der Gateway-Selbsttest
-ausgelöst werden.
+### Kein DHCP vom Netzbetreiber
+
+Manche Netzbetreiber aktivieren im HAN-Netz kein DHCP. Dann ist das Gateway über die übliche automatische Netzwerkkonfiguration nicht erreichbar, obwohl die HTTPS-Schnittstelle weiterhin funktioniert. Als Workaround kann ein eigener Router das Netz aufspannen und die
+Adressen per DHCP verteilen; bei uns läuft dafür ein GL.iNet-Reiserouter (z. B. GL-iNet MT300N-V2).
+
+Unsere dokumentierte Beispielkonfiguration: Der GL.iNet hat die Start-IP `192.168.8.1`. Im temporären Netz `10.11.121.XXX` verteilt er Adressen von `10.11.121.100` bis `10.11.121.150`, das Gateway ist `10.11.121.1`. Die konkreten Adressen hängen vom jeweiligen Netz ab und sind nur als Orientierung gedacht.
+
+`HelloConexa` liest alle konfigurierten Zugangsdaten nacheinander aus (keine parallelen Anfragen), wählt pro Zähler den bevorzugten TAF, skaliert die Rohwerte mit `Decimal` und zeigt die letzten Messwerte gruppiert nach Zähler in der Konsole an. Standardmäßig werden nur lesende Endpunkte aufgerufen; mit `--self-test` kann zusätzlich der Gateway-Selbsttest ausgelöst werden.
 
 ```bash
 # im Repository mit den Entwicklungsabhängigkeiten
@@ -136,39 +128,19 @@ hello-conexa --self-test
 | `--self-test` | Gateway-Selbsttest auslösen; schreibt ins Log und ist kein rein lesender Aufruf |
 | `--no-timings` | das Zeitprofil am Ende nicht anzeigen |
 
-Die Ausgabe enthält Gateway-ID, Firmware, Zähler, verbundene Konten und je Messwert:
-OBIS-Kurz- und Hexform, Klartextname aus dem OBIS-Katalog, skalierten Wert mit Einheit,
-Erfassungszeit, TAF und die beteiligten Konten. Bekannte Energieeinheiten werden von
-Wh/VAh/varh in kWh/kVAh/kvarh umgerechnet (z. B. Rohwert `12345678`, Scaler `-1`,
-Einheitencode `30` → `1.234,5678 kWh`). Fehler eines Kontos werden gesammelt angezeigt,
-die übrigen Konten laufen weiter.
+Die Ausgabe enthält Gateway-ID, Firmware, Zähler, verbundene Konten und je Messwert: OBIS-Kurz- und Hexform, Klartextname aus dem OBIS-Katalog, skalierten Wert mit Einheit, Erfassungszeit, TAF und die beteiligten Konten. Bekannte Energieeinheiten werden von
+Wh/VAh/varh in kWh/kVAh/kvarh umgerechnet (z. B. Rohwert `12345678`, Scaler `-1`, Einheitencode `30` → `1.234,5678 kWh`). Fehler eines Kontos werden gesammelt angezeigt, die übrigen Konten laufen weiter.
 
-Der erste Request folgt dem `307`-Redirect vom `/smgw/m2m/`-Einstieg zur
-benutzerspezifischen URL; weitere Aufrufe desselben Clients gehen direkt dorthin. So
-entfällt der Redirect-Aufwand pro Messwertabruf. `HelloConexa` holt `smgw-info` außerdem
-nur für das erste verbundene Konto; weitere Konten validieren sich über ihren ersten
-Datenabruf.
+Der erste Request folgt dem `307`-Redirect vom `/smgw/m2m/`-Einstieg zur benutzerspezifischen URL; weitere Aufrufe desselben Clients gehen direkt dorthin. So entfällt der Redirect-Aufwand pro Messwertabruf. `HelloConexa` holt `smgw-info` außerdem nur für das erste verbundene Konto; weitere Konten validieren sich über ihren ersten Datenabruf.
 
-Am Ende zeigt `HelloConexa` ein **Zeitprofil** je Methode sowie die Gesamtaufteilung
-`Gateway/Netz` gegenüber `Client`. Die Gateway-Zeit umfasst alle tatsächlichen HTTP-Runden
-einschließlich TLS, Redirects und Digest-Wiederholungen; die Client-Zeit ist der
-verbleibende Anteil für Aufbereitung, Digest-Berechnung, Parsing und Setup.
+Am Ende zeigt `HelloConexa` ein **Zeitprofil** je Methode sowie die Gesamtaufteilung `Gateway/Netz` gegenüber `Client`. Die Gateway-Zeit umfasst alle tatsächlichen HTTP-Runden einschließlich TLS, Redirects und Digest-Wiederholungen; die Client-Zeit ist der verbleibende Anteil für Aufbereitung, Digest-Berechnung, Parsing und Setup.
 
-Die Theben CONEXA 3.0 antwortet sehr langsam: In unseren Messungen werden rund
-95 % der Abfragezeit durch das Gerät verursacht, nur ein kleiner Rest entfällt auf
-den Client. Eine Live-Abfrage – etwa der aktuellen Wirkleistung als Messung der
-Einspeiseleistung zur Steuerung eines Wechselrichters – ist mit dem derzeitigen
-Setting über den HAN-Port deshalb nicht praktikabel. Die Bibliothek eignet sich
-eher für Momentaufnahmen und periodische Abfragen als für eine verzögerungsfreie
-Live-Anzeige oder Regelung.
+Die Theben CONEXA 3.0 antwortet sehr langsam: In unseren Messungen werden rund 95 % der Abfragezeit durch das Gerät verursacht, nur ein kleiner Rest entfällt auf den Client. Eine Live-Abfrage – etwa der aktuellen Wirkleistung als Messung der Einspeiseleistung zur Steuerung eines Wechselrichters – ist mit dem derzeitigen Setting über den HAN-Port deshalb nicht praktikabel. Die Bibliothek eignet sich
+eher für Momentaufnahmen und periodische Abfragen als für eine verzögerungsfreie Live-Anzeige oder Regelung.
 
 ## Schnellstart
 
-Für die TLS-Prüfung muss der verwendete Hostname zum Zertifikat passen. Die CONEXA-Geräte
-haben in der Regel einen SAN-Namen wie `ethe0300186023.sm`. Dieser kann als Hostname
-verwendet und per DNS/Hosts auf die Gateway-IP gezeigt werden. Alternativ genügt die
-Gateway-IP: Bei einer einzelnen DNS-SAN liest die Bibliothek den Namen aus dem gepinnten
-Zertifikat und verwendet ihn automatisch für SNI und Hostnamenprüfung.
+Für die TLS-Prüfung muss der verwendete Hostname zum Zertifikat passen. Die CONEXA-Geräte haben in der Regel einen SAN-Namen wie `ethe0300186023.sm`. Dieser kann als Hostname verwendet und per DNS/Hosts auf die Gateway-IP gezeigt werden. Alternativ genügt die Gateway-IP: Bei einer einzelnen DNS-SAN liest die Bibliothek den Namen aus dem gepinnten Zertifikat und verwendet ihn automatisch für SNI und Hostnamenprüfung.
 
 ```python
 from smgw_theben_conexa import ConexaClient
@@ -197,18 +169,11 @@ with ConexaClient(
             print(channel.obis, reading.value, reading.capture_time)
 ```
 
-`connect()` führt standardmäßig einen ICMP-Ping aus (nur Warnung, kein Abbruch) und ruft
-`smgw-info` ab, um Zugangsdaten und Schnittstelle zu validieren. Mit
-`connect(check_ping=False, validate=False)` lässt sich nur die Session vorbereiten.
-Ein Exit-Code 0 des Ping-Befehls allein gilt nicht als erreichbar: Die Prüfung verlangt
-zusätzlich eine echte Echo-Antwort mit TTL-Wert, weil Windows auch bei
-`Destination Host Unreachable` teils Code 0 liefert.
+`connect()` führt standardmäßig einen ICMP-Ping aus (nur Warnung, kein Abbruch) und ruft `smgw-info` ab, um Zugangsdaten und Schnittstelle zu validieren. Mit `connect(check_ping=False, validate=False)` lässt sich nur die Session vorbereiten. Ein Exit-Code 0 des Ping-Befehls allein gilt nicht als erreichbar: Die Prüfung verlangt zusätzlich eine echte Echo-Antwort mit TTL-Wert, weil Windows auch bei `Destination Host Unreachable` teils Code 0 liefert.
 
 ### Verbindung über eine IP-Adresse
 
-Wenn das Gateway nur per IP erreichbar ist und der SAN-Name nicht im DNS/Hosts steht, kann
-die TCP-Verbindung zur IP aufgebaut und das Zertifikat trotzdem gegen den SAN-Namen geprüft
-werden. Bei genau einem DNS-SAN geschieht das automatisch:
+Wenn das Gateway nur per IP erreichbar ist und der SAN-Name nicht im DNS/Hosts steht, kann die TCP-Verbindung zur IP aufgebaut und das Zertifikat trotzdem gegen den SAN-Namen geprüft werden. Bei genau einem DNS-SAN geschieht das automatisch:
 
 ```python
 client = ConexaClient(
@@ -218,8 +183,7 @@ client = ConexaClient(
 )
 ```
 
-Ein expliziter Wert ist nur nötig, wenn das Zertifikat mehrere DNS-SANs enthält (dann wird
-bewusst kein Name geraten) oder wenn ein bestimmter Name erzwungen werden soll:
+Ein expliziter Wert ist nur nötig, wenn das Zertifikat mehrere DNS-SANs enthält (dann wird bewusst kein Name geraten) oder wenn ein bestimmter Name erzwungen werden soll:
 
 ```python
 client = ConexaClient(
@@ -230,32 +194,21 @@ client = ConexaClient(
 )
 ```
 
-`server_hostname` wird als SNI gesendet und für die Hostnamenprüfung des Zertifikats
-verwendet. Eine DNS-Auflösung des SAN-Namens ist dafür nicht nötig – und im Heimnetz häufig
-auch nicht vorhanden. Der Name stammt aus dem gepinnten Zertifikat, nicht aus PTR-/A-Records.
-Das gilt auch für den allerersten Kontakt mit leerem TOFU-Verzeichnis: Die Bibliothek lädt
-das Zertifikat zunächst per IP, liest daraus den SAN und verwendet ihn für die eigentliche
-API-Verbindung.
+`server_hostname` wird als SNI gesendet und für die Hostnamenprüfung des Zertifikats verwendet. Eine DNS-Auflösung des SAN-Namens ist dafür nicht nötig – und im Heimnetz häufig auch nicht vorhanden. Der Name stammt aus dem gepinnten Zertifikat, nicht aus PTR-/A-Records. Das gilt auch für den allerersten Kontakt mit leerem TOFU-Verzeichnis: Die Bibliothek lädt das Zertifikat zunächst per IP, liest daraus den SAN und verwendet ihn für die eigentliche API-Verbindung.
 
 ### Zertifikat und TOFU
 
-Beim ersten Kontakt wird das Zertifikat ungeprüft vom Gateway geladen (Trust on First Use)
-und anschließend in einem benutzerspezifischen Verzeichnis gespeichert:
+Beim ersten Kontakt wird das Zertifikat ungeprüft vom Gateway geladen (Trust on First Use) und anschließend in einem benutzerspezifischen Verzeichnis gespeichert:
 
 - Windows: `%LOCALAPPDATA%\smgw-theben-conexa\`
 - macOS: `~/Library/Application Support/smgw-theben-conexa/`
 - Linux: `$XDG_STATE_HOME/smgw-theben-conexa/` oder `~/.local/state/smgw-theben-conexa/`
 
-Der Speicherort kann per Umgebungsvariable `SMGW_THEBEN_CONEXA_STATE_DIR` oder Argument
-`cert_file=` geändert werden.
+Der Speicherort kann per Umgebungsvariable `SMGW_THEBEN_CONEXA_STATE_DIR` oder Argument `cert_file=` geändert werden.
 
-Ist der plattformspezifische Standardordner für den laufenden Python-Prozess nicht
-beschreibbar, probiert die Bibliothek automatisch `.smgw-theben-conexa/` im aktuellen
-Arbeitsverzeichnis und danach das temporäre Verzeichnis. Ein explizit gesetzter
-`SMGW_THEBEN_CONEXA_STATE_DIR` wird nicht ersetzt; dort muss Schreibzugriff bestehen.
+Ist der plattformspezifische Standardordner für den laufenden Python-Prozess nicht beschreibbar, probiert die Bibliothek automatisch `.smgw-theben-conexa/` im aktuellen Arbeitsverzeichnis und danach das temporäre Verzeichnis. Ein explizit gesetzter `SMGW_THEBEN_CONEXA_STATE_DIR` wird nicht ersetzt; dort muss Schreibzugriff bestehen.
 
-Vor der ersten Freigabe den Fingerprint mit den Angaben des Geräts/Netzbetreibers
-vergleichen:
+Vor der ersten Freigabe den Fingerprint mit den Angaben des Geräts/Netzbetreibers vergleichen:
 
 ```python
 client = ConexaClient("ethe0300186023.sm", cert_file="ethe0300186023.pem")
@@ -263,17 +216,11 @@ client.download_certificate()
 print(client.certificate_fingerprint())
 ```
 
-Ändert sich das Zertifikat später, schlägt die TLS-Prüfung fehl. Erst nach bewusster Prüfung
-des neuen Fingerprints mit `client.download_certificate(force=True)` ersetzen. Für lokale
-Tests kann `verify_ssl=False` gesetzt werden – das ist unsicher und erzeugt eine Warnung.
-Ein Modul-Import unterdrückt die `InsecureRequestWarning` nicht mehr global.
+Ändert sich das Zertifikat später, schlägt die TLS-Prüfung fehl. Erst nach bewusster Prüfung des neuen Fingerprints mit `client.download_certificate(force=True)` ersetzen. Für lokale Tests kann `verify_ssl=False` gesetzt werden – das ist unsicher und erzeugt eine Warnung. Ein Modul-Import unterdrückt die `InsecureRequestWarning` nicht mehr global.
 
 ## Async mit httpx
 
-Für Home Assistant und andere asyncio-Anwendungen gibt es einen optionalen Async-Client mit
-demselben API-Umfang. Er verwendet `httpx.AsyncClient` und erzwingt über
-`ThebenHttpxDigestAuth` ebenfalls MD5 – unabhängig davon, welche Digest-Challenge das
-Gateway zuerst anbietet.
+Für Home Assistant und andere asyncio-Anwendungen gibt es einen optionalen Async-Client mit demselben API-Umfang. Er verwendet `httpx.AsyncClient` und erzwingt über `ThebenHttpxDigestAuth` ebenfalls MD5 – unabhängig davon, welche Digest-Challenge das Gateway zuerst anbietet.
 
 ```python
 import asyncio
@@ -338,16 +285,9 @@ finally:
         client.close()
 ```
 
-Die minimale [`.env.example`](.env.example) zeigt die Struktur mit zwei nummerierten
-Zugangsdatenpaaren. Bei einer IP-Verbindung mit eindeutigem DNS-SAN wird der TLS-Name
-automatisch aus dem gepinnten Zertifikat übernommen. `CONEXA_SERVER_HOSTNAME=<SAN-Name>`
-ist nur der optionale Override, etwa bei mehreren DNS-SANs.
+Die minimale [`.env.example`](.env.example) zeigt die Struktur mit zwei nummerierten Zugangsdatenpaaren. Bei einer IP-Verbindung mit eindeutigem DNS-SAN wird der TLS-Name automatisch aus dem gepinnten Zertifikat übernommen. `CONEXA_SERVER_HOSTNAME=<SAN-Name>` ist nur der optionale Override, etwa bei mehreren DNS-SANs.
 
-Bestehende Prozessumgebungsvariablen haben Vorrang vor Einträgen in `.env`.
-Ein einzelnes unnummeriertes Paar `CONEXA_USERNAME`/`CONEXA_PASSWORD` funktioniert weiterhin
-mit `create_client_from_env()`. Bei genau einem nummerierten Paar oder mit
-`credential_index=1` wählt auch diese Funktion einen Datensatz aus; bei mehreren Paaren
-liefert sie einen erklärenden Fehler zugunsten von `create_clients_from_env()`.
+Bestehende Prozessumgebungsvariablen haben Vorrang vor Einträgen in `.env`. Ein einzelnes unnummeriertes Paar `CONEXA_USERNAME`/`CONEXA_PASSWORD` funktioniert weiterhin mit `create_client_from_env()`. Bei genau einem nummerierten Paar oder mit `credential_index=1` wählt auch diese Funktion einen Datensatz aus; bei mehreren Paaren liefert sie einen erklärenden Fehler zugunsten von `create_clients_from_env()`.
 
 ## API im Überblick
 
@@ -377,32 +317,17 @@ Nützliche Enums und Helfer:
 Die Bibliothek geht nicht von einem einzelnen Zähler und nicht von festen OBIS-Codes aus.
 Das Modell folgt der Gateway-Struktur:
 
-- Ein Gateway kann in den Usage Points **mehrere Zähler** nennen (`UsagePoint.meter` ist
-  eine Liste). `group_usage_points_by_meter()` liefert die Zuordnung Zähler → Usage Points;
-  `get_meter_ids()` die eindeutigen Zählernummern.
-- Ein Usage Point kann auf mehrere Zähler verweisen. Die Gesamtzahl der Usage Points ist
-  deshalb nicht die Zählerzahl.
-- Ein Zähler kann **beliebig viele OBIS-Kanäle** haben. Die Bibliothek filtert nicht auf
-  Bezug/Einspeisung; sie akzeptiert jeden nicht-leeren Kanal-Code in `channels`.
-  `UsagePointInfo.channels("origin")` liefert die vom Gateway gemeldeten Kanäle inklusive
-  `obis`, `scaler`, `unit` und Datenbankname, ohne feste OBIS-Liste.
-- Das Gerät kann denselben Zähler über mehrere laufende Tarife sichtbar machen. Auf dem
-  Testgateway lieferten TAF 1 und TAF 7 identische Readings. Für Auswertungen je Zähler
-  daher `get_preferred_usage_points()` verwenden; `get_active_usage_points()` liefert
-  bewusst alle laufenden Tarifansichten.
-- Unterschiedliche Zugangsdaten desselben Gateways können unterschiedliche Kanäle sehen
-  (z. B. Konto 1 nur Bezug, Konto 2 nur Einspeisung). `create_clients_from_env()` legt für
-  jedes konfigurierte Zugangsdatenpaar einen Client an. Zum Zusammenführen von Werten eine
-  OBIS-Angabe immer mit Zähler und Kontext (z. B. Zählernummer + OBIS, nicht OBIS allein)
-  identifizieren.
+- Ein Gateway kann in den Usage Points **mehrere Zähler** nennen (`UsagePoint.meter` ist eine Liste). `group_usage_points_by_meter()` liefert die Zuordnung Zähler → Usage Points; `get_meter_ids()` die eindeutigen Zählernummern.
+- Ein Usage Point kann auf mehrere Zähler verweisen. Die Gesamtzahl der Usage Points ist deshalb nicht die Zählerzahl.
+- Ein Zähler kann **beliebig viele OBIS-Kanäle** haben. Die Bibliothek filtert nicht auf Bezug/Einspeisung; sie akzeptiert jeden nicht-leeren Kanal-Code in `channels`. `UsagePointInfo.channels("origin")` liefert die vom Gateway gemeldeten Kanäle inklusive `obis`, `scaler`, `unit` und Datenbankname, ohne feste OBIS-Liste.
+- Das Gerät kann denselben Zähler über mehrere laufende Tarife sichtbar machen. Auf dem Testgateway lieferten TAF 1 und TAF 7 identische Readings. Für Auswertungen je Zähler daher `get_preferred_usage_points()` verwenden; `get_active_usage_points()` liefert bewusst alle laufenden Tarifansichten.
+- Unterschiedliche Zugangsdaten desselben Gateways können unterschiedliche Kanäle sehen (z. B. Konto 1 nur Bezug, Konto 2 nur Einspeisung). `create_clients_from_env()` legt für jedes konfigurierte Zugangsdatenpaar einen Client an. Zum Zusammenführen von Werten eine OBIS-Angabe immer mit Zähler und Kontext (z. B. Zählernummer + OBIS, nicht OBIS allein) identifizieren.
 
 ### Readings
 
 - `channels` wird als Liste von OBIS-Codes übergeben:
   `channels=["0100010800ff", "0100020800ff"]`.
-- Bei `last_reading=False` sind `fromtime` und `totime` optional. Werden beide weggelassen,
-  fragt die Bibliothek die letzten 24 Stunden in UTC ab. Ein einzelner Zeitwert oder ein
-  Zeitraum über 31 Tage wird lokal abgelehnt.
+- Bei `last_reading=False` sind `fromtime` und `totime` optional. Werden beide weggelassen, fragt die Bibliothek die letzten 24 Stunden in UTC ab. Ein einzelner Zeitwert oder ein Zeitraum über 31 Tage wird lokal abgelehnt.
 - Zeitangaben können ISO-8601-Strings oder `datetime`-Objekte sein; naive Werte gelten als UTC.
 - `database` akzeptiert `DatabaseType` oder den passenden String, z. B. `"origin"`.
 
@@ -425,17 +350,11 @@ parts.to_hex_string()  # "0100020800ff"
 parts.to_bytes()  # b'\x01\x00\x02\x08\x00\xff'
 ```
 
-Unterstützt werden zwölf Hex-Zeichen (Groß-/Kleinschreibung egal), die vollständige
-A-B:C.D.E*F-Notation, die Kurzform C.D.E (A=1, B=0, F=255 als Default) sowie die
-historische A.C.D.E-Notation. Leerraum wird ignoriert. Ungültige Längen, Zeichen oder
-Werte außerhalb 0–255 lösen `ValueError` aus; `obis_from_bytes()` verlangt genau sechs
-Bytes.
+Unterstützt werden zwölf Hex-Zeichen (Groß-/Kleinschreibung egal), die vollständige A-B:C.D.E*F-Notation, die Kurzform C.D.E (A=1, B=0, F=255 als Default) sowie die historische A.C.D.E-Notation. Leerraum wird ignoriert. Ungültige Längen, Zeichen oder Werte außerhalb 0–255 lösen `ValueError` aus; `obis_from_bytes()` verlangt genau sechs Bytes.
 
 ### Messwerte skalieren und Einheiten
 
-Die Rohwerte vom Gateway werden durch `Channel.scaler` (Zehnerpotenz) und
-`Channel.unit` (DLMS-Einheitencode) interpretiert. Die Zuordnung folgt dem Theben-Adapter
-für VDE-AR-E 2418-6/TRuDI; Energie wird in der Anzeige auf kWh-Größen umgerechnet:
+Die Rohwerte vom Gateway werden durch `Channel.scaler` (Zehnerpotenz) und `Channel.unit` (DLMS-Einheitencode) interpretiert. Die Zuordnung folgt dem Theben-Adapter für VDE-AR-E 2418-6/TRuDI; Energie wird in der Anzeige auf kWh-Größen umgerechnet:
 
 ```python
 from decimal import Decimal
@@ -447,10 +366,7 @@ display_unit_name("30")  # 'kWh'
 dlms_unit_name("30")  # 'Wh'
 ```
 
-`Reading.scaled_value("-1", unit_code="30")` führt dieselbe Umrechnung direkt auf einem
-Messwert aus. Erkannt werden u. a. `30`→Wh/kWh, `27`→W, `31`→VAh/kVAh, `32`→varh/kvarh,
-`33`→A, `35`→V und `44`→Hz. Unbekannte Einheitencodes werden nicht geraten, sondern
-bleiben als `Code <n>` sichtbar.
+`Reading.scaled_value("-1", unit_code="30")` führt dieselbe Umrechnung direkt auf einem Messwert aus. Erkannt werden u. a. `30`→Wh/kWh, `27`→W, `31`→VAh/kVAh, `32`→varh/kvarh, `33`→A, `35`→V und `44`→Hz. Unbekannte Einheitencodes werden nicht geraten, sondern bleiben als `Code <n>` sichtbar.
 
 ### Zeitmessung
 
@@ -467,12 +383,7 @@ print(summary.calls, summary.gateway_seconds, summary.gateway_percent)
 print(summary.client_seconds, summary.client_percent)
 ```
 
-`RequestTiming` enthält `method`, `total_seconds`, `gateway_seconds`, `client_seconds`,
-`http_roundtrips` und den finalen HTTP-`status`. `gateway_seconds` ist die Summe aller
-Transport-Runden; `client_seconds` der Rest bis zum Ende der Methode inklusive
-JSON-Verarbeitung. `client.timing_summary` fasst diese Werte zusammen;
-`client.reset_timings()` leert die Liste. Die Messung ist für den synchronen und den
-asynchronen Client verfügbar.
+`RequestTiming` enthält `method`, `total_seconds`, `gateway_seconds`, `client_seconds`, `http_roundtrips` und den finalen HTTP-`status`. `gateway_seconds` ist die Summe aller Transport-Runden; `client_seconds` der Rest bis zum Ende der Methode inklusive JSON-Verarbeitung. `client.timing_summary` fasst diese Werte zusammen; `client.reset_timings()` leert die Liste. Die Messung ist für den synchronen und den asynchronen Client verfügbar.
 
 ### Medium- und OBIS-Codelisten
 
@@ -501,11 +412,8 @@ lookup_obis_code("1.8.0", medium=Medium.HEAT)  # None (kein Standard-Eintrag)
 - `EnergyDirection`: `CONSUMPTION`, `FEED_IN`, `PRODUCTION`, `CHARGING`, `DISCHARGING`
 - `ObisCodeType`: Kategorien z. B. `POWER_CURRENT`,
   `HEAT_ENERGY_TOTAL`, `OTHER`
-- `OBIS_CODE_DEFINITIONS`: die 13 Standarddefinitionen für Elektrizität mit Name,
-  Beschreibung, Einheit, Medium, Kanal, Messgröße, Tarifregister, Typ, Richtung und
-  Kennzeichen (`is_cumulative`, `is_instantaneous`, …)
-- `lookup_obis_code()` findet eine Definition über Kurz-, Voll- oder Hexschreibweise;
-  unbekannte oder ungültige Codes liefern `None`.
+- `OBIS_CODE_DEFINITIONS`: die 13 Standarddefinitionen für Elektrizität mit Name, Beschreibung, Einheit, Medium, Kanal, Messgröße, Tarifregister, Typ, Richtung und Kennzeichen (`is_cumulative`, `is_instantaneous`, …)
+- `lookup_obis_code()` findet eine Definition über Kurz-, Voll- oder Hexschreibweise; unbekannte oder ungültige Codes liefern `None`.
 - Die `ObisCodeType`- und `Medium`-Aufzählungen enthalten nur Elektrizitätsdefinitionen; Wärme, Gas und Wasser sind als Medium vorhanden, aber nicht mit eigenen Standardeinträgen befüllt.
 
 ### Historische Readings in 31-Tage-Blöcken
@@ -580,9 +488,7 @@ xml = to_vde_xml(
 
 Alternativ liefern `build_vde_usage_points(...)` und `render_vde_xml(document)` die Objekt- und XML-Stufe getrennt. Der Export enthält `UsagePoints`, `MeterReading`, `ReadingType`, `IntervalBlock`, `IntervalReading`, `LogEntry` sowie SMGW-/Zertifikats- und Tarifrahmendaten. Er ist als Datenexport gedacht; die TAF-Auswertung von TRuDI (z. B. TAF-2-Berechnungen) wird nicht nachgebildet.
 
-Die XSD-Prüfdateien und die generierten Module tragen einen Herkunftskopf mit
-Quell-URL, Abrufdatum und Quell-Lizenz. Die Einordnung der unterschiedlichen
-Lizenzhinweise steht in [tests/schemas/vde2418/README.md](tests/schemas/vde2418/README.md).
+Die XSD-Prüfdateien und die generierten Module tragen einen Herkunftskopf mit Quell-URL, Abrufdatum und Quell-Lizenz. Die Einordnung der unterschiedlichen Lizenzhinweise steht in [tests/schemas/vde2418/README.md](tests/schemas/vde2418/README.md).
 
 Die beiden Lizenztexte des TRuDI-Repositories (MIT, Copyright (c) 2017 DZG Metering GmbH; Apache License 2.0) und die Hinweise zu EnergyOS/NAESB stehen in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) und sind im Paket unter `src/smgw_theben_conexa/vde2418/LICENSE.TRuDI-*.txt` enthalten. Zusätzlich wird der in der TRuDI-Installation angezeigte Lizenzhinweis mit Copyright (c) Arbeitskreis Bundesdisplay als `LICENSE.TRuDI-Application.txt` mitgeliefert.
 
@@ -618,14 +524,6 @@ except ConexaNetworkError as error:
 `ConexaAuthenticationError` ist eine Unterklasse von `ConexaAPIError`. HTTP 401 wird als Authentifizierungsfehler, ungültiges JSON oder eine falsche Struktur als
 `ConexaProtocolError` und Transport-/TLS-Fehler als `ConexaNetworkError` gemeldet.
 
-## Kompatibilität
-
-Der frühere Importweg bleibt als Shim installiert:
-
-```python
-from conexa_client import ConexaClient  # funktioniert weiterhin
-```
-
 ### Änderungen in 0.2.0
 
 - Das Protokoll wird nicht mehr aus dem Port abgeleitet. Standard ist HTTPS; `scheme="http"` muss ausdrücklich gesetzt werden.
@@ -654,31 +552,6 @@ uv run twine check dist/*
 ```
 
 Die Tests laufen vollständig offline. HTTP-, Redirect-, Digest- und TLS-Szenarien werden gegen lokale Testserver mit eigenen Testzertifikaten geprüft; es werden keine echten Zählerdaten und keine Zugangsdaten benötigt.
-
-### Veröffentlichen
-
-Die Veröffentlichung läuft wie beim `clage_homeserver` über GitHub Actions und
-`pypa/gh-action-pypi-publish`.
-
-1. Einmalig im GitHub-Repository unter **Settings → Secrets and variables → Actions** das
-   Secret `PYPI_API_TOKEN` mit einem PyPI-API-Token für dieses Projekt anlegen.
-2. Die Änderungen nach `main` pushen.
-3. In GitHub einen **Release** veröffentlichen (z. B. Tag `v0.2.0`). Erst dieses Event startet [publish-to-pypi.yml](.github/workflows/publish-to-pypi.yml), baut Wheel und Sdist mit uv und lädt sie zu PyPI hoch.
-
-Für einen Vorabtest gibt es [publish-to-test-pypi.yml](.github/workflows/publish-to-test-pypi.yml): Es reagiert auf Pushs in den Branch `dev` oder kann manuell per **workflow_dispatch** gestartet werden und benötigt das Secret `TEST_PYPI_API_TOKEN`. TestPyPI-Pakete werden mit `--index-url https://test.pypi.org/simple/ --extra-index-url https://pypi.org/simple/` installiert.
-
-Lokal prüfen, ohne zu veröffentlichen:
-
-```bash
-uv build --sdist --wheel --out-dir dist/
-uv run twine check dist/*
-```
-
-Ein manueller Upload ist alternativ mit `uv publish` und eigenem API-Token möglich:
-
-```bash
-uv publish --token "$UV_PUBLISH_TOKEN"
-```
 
 ## Dokumentation und Herkunft
 
