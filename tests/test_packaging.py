@@ -20,7 +20,7 @@ def test_distribution_metadata_is_installed() -> None:
 
     assert metadata["Name"] == "smgw-theben-conexa"
     assert metadata["Version"] == smgw_theben_conexa.__version__
-    assert metadata["Requires-Python"] == ">=3.11"
+    assert metadata["Requires-Python"] == ">=3.13"
 
 
 def test_runtime_dependencies_are_declared_in_metadata() -> None:

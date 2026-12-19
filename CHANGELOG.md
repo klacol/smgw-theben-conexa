@@ -4,6 +4,13 @@ Alle wesentlichen Änderungen dieses Projekts werden hier festgehalten.
 Das Format orientiert sich an [Keep a Changelog](https://keepachangelog.com/de/1.1.0/),
 die Versionierung folgt [Semantic Versioning](https://semver.org/lang/de/).
 
+## Unreleased
+
+### Changed
+
+- Mindestanforderung auf Python 3.13 angehoben; Python 3.11 und 3.12 werden nicht
+  mehr unterstützt
+
 ## [0.2.0] – 2026-12-18
 
 Erste eigenständig paketierte Version der Bibliothek. Sie führt die

@@ -23,7 +23,7 @@ M2M-Schnittstelle **IF_GW_CON**. Sie ist unabhängig nutzbar.
 - `python-dotenv`-Unterstützung für `CONEXA_*`-Variablen
 - Optionaler **Async-Client auf Basis von httpx** für asyncio und Home-Assistant-Anwendungen
 - **HelloConexa**-Konsolenclient mit Rich-Tabellen, Scaler-Umrechnung und Einheitenanzeige
-- Python 3.11+ und `py.typed`
+- Python 3.13+ und `py.typed`
 
 ## Installation
 
