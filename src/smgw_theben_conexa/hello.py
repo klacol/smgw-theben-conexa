@@ -8,18 +8,19 @@ from collections.abc import Sequence
 from contextlib import ExitStack
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
-from decimal import Decimal
 from time import perf_counter
 from typing import Any
 
+from obis_parser import OBIS
+
 from .client import ConexaClient, create_clients_from_env
+from .discovery import GatewayDiscovery, discover_gateway
 from .exceptions import ConexaClientError
+from .formatting import display_value as _display_value
 from .history import collect_readings
-from .measurement import display_unit_name, dlms_unit_name, scale_reading
 from .models import DatabaseType
-from .obis import parse_obis_code
-from .obis_catalog import lookup_obis_code
 from .timings import RequestTiming
+from .units import dlms_unit_name
 
 try:
     from rich import box
@@ -98,22 +99,6 @@ class HelloSnapshot:
     raw: bool = False
 
 
-def _format_decimal(value: Decimal) -> str:
-    """Format a Decimal with German thousands separator and decimal comma."""
-
-    raw = format(value, "f")
-    sign = ""
-    if raw.startswith("-"):
-        sign, raw = "-", raw[1:]
-    whole, separator, fraction = raw.partition(".")
-    fraction = fraction.rstrip("0")
-    if not fraction:
-        separator = ""
-    grouped = f"{int(whole):,}".replace(",", ".")
-    result = f"{sign}{grouped}{',' + fraction if separator else ''}"
-    return "0" if result == "-0" else result
-
-
 def _format_capture_time(raw: str) -> str:
     """Show the gateway timestamp (UTC) in the local timezone when possible."""
 
@@ -127,23 +112,16 @@ def _format_capture_time(raw: str) -> str:
 
 
 def _obis_details(raw: str) -> tuple[str, str]:
-    try:
-        short = parse_obis_code(raw).to_short_string()
-    except (TypeError, ValueError):
-        short = raw
-    definition = lookup_obis_code(raw)
-    return short, definition.name if definition is not None else "Unbekannter OBIS-Code"
+    obis = OBIS.parse(raw)
+    if obis is None:
+        return raw, "Unbekannter OBIS-Code"
+    return f"{obis.c}.{obis.d}.{obis.e}", obis.name
 
 
-def _display_value(raw_value: str, scaler: str, unit_code: str) -> tuple[str, str]:
-    """Scale one raw value and return the German-formatted number and unit."""
-
-    unit = display_unit_name(unit_code) or (f"Code {unit_code}" if unit_code else "")
-    try:
-        scaled = scale_reading(raw_value, scaler or "0", unit_code=unit_code)
-    except (TypeError, ValueError):
-        return raw_value, unit
-    return _format_decimal(scaled), unit
+def _obis_hex(obis: OBIS) -> str:
+    f_value = 255 if obis.f is None else obis.f
+    raw = bytes((int(obis.a), obis.b, obis.c, obis.d, obis.e, f_value))
+    return raw.hex()
 
 
 def _display_raw(raw_value: str, unit_code: str) -> tuple[str, str]:
@@ -162,12 +140,11 @@ def _normalize_obis_filters(filters: Sequence[str]) -> frozenset[str]:
         if not candidate:
             continue
         normalized.add(candidate)
-        try:
-            parsed = parse_obis_code(raw)
-        except (TypeError, ValueError):
+        parsed = OBIS.parse(raw)
+        if parsed is None:
             continue
-        normalized.add(parsed.to_short_string().lower())
-        normalized.add(parsed.to_hex_string().lower())
+        normalized.add(f"{parsed.c}.{parsed.d}.{parsed.e}".lower())
+        normalized.add(_obis_hex(parsed).lower())
     return frozenset(normalized)
 
 
@@ -176,11 +153,10 @@ def _matches_obis(obis: str, normalized_filters: frozenset[str]) -> bool:
         return True
     if obis.lower() in normalized_filters:
         return True
-    try:
-        short = parse_obis_code(obis).to_short_string().lower()
-    except (TypeError, ValueError):
+    parsed = OBIS.parse(obis)
+    if parsed is None:
         return False
-    return short in normalized_filters
+    return f"{parsed.c}.{parsed.d}.{parsed.e}".lower() in normalized_filters
 
 
 def collect_snapshot(
@@ -432,6 +408,71 @@ def _render_log(snapshot: HelloSnapshot, console: Console) -> None:
     console.print()
 
 
+def render_discovery(discovery: GatewayDiscovery, console: Console) -> None:
+    """Print the visible usage points and channels per account."""
+
+    banner = Text()
+    banner.append("Conexa Discovery", style="bold bright_cyan")
+    banner.append("\nSichtbare Zähler und OBIS-Kanäle je Zugangsdatensatz", style="dim")
+    console.print(Panel.fit(banner, border_style="cyan", padding=(0, 2)))
+    console.print(
+        "[dim]Faktor: Rohwert × Faktor = Wert in der angegebenen Einheit "
+        "(z. B. 0,1 × Rohwert = Wh).[/dim]\n"
+    )
+
+    for account in discovery.accounts:
+        console.print(
+            f"[bold]Konto {account.account}[/bold] · {account.username or 'ohne Benutzer'}"
+        )
+        if account.errors:
+            console.print(Panel("\n".join(account.errors), title="Probleme", border_style="red"))
+        if not account.usage_points:
+            console.print("[yellow]Keine sichtbaren Usage Points.[/yellow]\n")
+            continue
+
+        for point in account.usage_points:
+            meters = ", ".join(meter.meter_id for meter in point.meters) or "—"
+            point_heading = Text()
+            point_heading.append(f"TAF {point.taf_number}", style="bold cyan")
+            if point.taf_description:
+                point_heading.append(f" · {point.taf_description}")
+            point_heading.append(f" · {point.taf_state}")
+            point_heading.append(f" · Zähler: {meters}", style="dim")
+            console.print(point_heading)
+            if point.errors:
+                console.print(Panel("\n".join(point.errors), title="Probleme", border_style="red"))
+            if not point.channels:
+                console.print("[yellow]Keine Kanäle gemeldet.[/yellow]\n")
+                continue
+
+            table = Table(
+                box=box.ROUNDED,
+                header_style="bold cyan",
+                border_style="cyan",
+                expand=True,
+                padding=(0, 1),
+            )
+            table.add_column("Datenbank", no_wrap=True)
+            table.add_column("Medium", no_wrap=True)
+            table.add_column("OBIS", no_wrap=True)
+            table.add_column("Bezeichnung")
+            table.add_column("Wert (origin)", justify="right", no_wrap=True)
+            table.add_column("Einheit", no_wrap=True)
+            table.add_column("Faktor (Rohwert -> Einheit)", justify="right", no_wrap=True)
+            for channel in point.channels:
+                table.add_row(
+                    channel.database,
+                    channel.medium,
+                    channel.obis,
+                    channel.name,
+                    channel.display_value or "—",
+                    channel.unit,
+                    channel.factor,
+                )
+            console.print(table)
+            console.print()
+
+
 def render_snapshot(
     snapshot: HelloSnapshot,
     console: Console,
@@ -634,6 +675,11 @@ def main(argv: Sequence[str] | None = None, *, console: Console | None = None) -
         action="store_true",
         help="Das Zeitprofil am Ende nicht anzeigen.",
     )
+    parser.add_argument(
+        "--discover",
+        action="store_true",
+        help="Sichtbare Usage Points, Zähler, OBIS-Kanäle und letzte Origin-Werte anzeigen.",
+    )
     arguments = parser.parse_args(argv)
     if (arguments.from_time is None) != (arguments.to_time is None):
         parser.error("--from und --to müssen gemeinsam angegeben werden")
@@ -660,6 +706,10 @@ def main(argv: Sequence[str] | None = None, *, console: Console | None = None) -
     with ExitStack() as stack:
         for client in clients:
             stack.enter_context(client)
+        if arguments.discover:
+            discovery = discover_gateway(clients, connect=True, read_latest=True)
+            render_discovery(discovery, active_console)
+            return 0 if not discovery.has_errors else 1
         snapshot = collect_snapshot(clients, options=options)
         if arguments.self_test:
             _run_self_test(clients, snapshot)

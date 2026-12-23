@@ -597,6 +597,15 @@ wheels = [
 ]
 
 [[package]]
+name = "obis-parser"
+version = "0.1.0"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/30/de/17aa3c068fc4bd1e654ba2bb71f61bd2b70b1e51dcfb8bbf3d807540f3ec/obis_parser-0.1.0.tar.gz", hash = "sha256:0545cd85eac825d4dfabab3ca40bfdb309e1a0ad0f97d1be95d9649f3c156579", size = 21474, upload-time = "2026-12-22T21:07:29.307Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/6a/eb/3e6e645d598583c776d6f8226595d6bc10bb1e11c785b3cd8a08cffae904/obis_parser-0.1.0-py3-none-any.whl", hash = "sha256:60aae1fb6cc7f92f5174d6b49b67f748248846bd2971ef2b698b12e7794d4099", size = 17003, upload-time = "2026-12-22T21:07:28.168Z" },
+]
+
+[[package]]
 name = "packaging"
 version = "26.4"
 source = { registry = "https://pypi.org/simple" }
@@ -795,6 +804,7 @@ name = "smgw-theben-conexa"
 version = "0.2.0"
 source = { editable = "." }
 dependencies = [
+    { name = "obis-parser" },
     { name = "python-dotenv" },
     { name = "requests" },
 ]
@@ -826,6 +836,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "httpx", marker = "extra == 'httpx'", specifier = ">=0.28" },
+    { name = "obis-parser", specifier = ">=0.1.0" },
     { name = "python-dotenv", specifier = ">=1.0.0" },
     { name = "requests", specifier = ">=2.32.0" },
     { name = "rich", marker = "extra == 'hello'", specifier = ">=14.0" },

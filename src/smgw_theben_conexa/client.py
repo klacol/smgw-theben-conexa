@@ -13,7 +13,7 @@ import ssl
 import subprocess
 import sys
 import tempfile
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from time import perf_counter
@@ -1084,7 +1084,80 @@ def _client_kwargs_from_env(suffix: str = "") -> dict[str, Any]:
 
 
 def _client_from_env(suffix: str = "") -> ConexaClient:
-    return ConexaClient(**_client_kwargs_from_env(suffix))
+    return create_client(**_client_kwargs_from_env(suffix))
+
+
+def create_client(
+    ip_address: str,
+    port: int = DEFAULT_PORT,
+    username: str | None = None,
+    password: str | None = None,
+    cert_file: str | os.PathLike[str] | None = None,
+    verify_ssl: bool = True,
+    timeout: float = DEFAULT_TIMEOUT,
+    *,
+    scheme: str = "https",
+    api_path: str = DEFAULT_API_PATH,
+    server_hostname: str | None = None,
+) -> ConexaClient:
+    """Create a client from explicit connection settings.
+
+    This factory does not read ``.env`` or process environment variables. All
+    connection settings can be passed directly by an application. Use
+    :func:`create_clients` for several credential sets of the same gateway.
+    """
+
+    return ConexaClient(
+        ip_address=ip_address,
+        port=port,
+        username=username,
+        password=password,
+        cert_file=cert_file,
+        verify_ssl=verify_ssl,
+        timeout=timeout,
+        scheme=scheme,
+        api_path=api_path,
+        server_hostname=server_hostname,
+    )
+
+
+def create_clients(
+    ip_address: str,
+    credentials: Iterable[tuple[str | None, str | None]] | None = None,
+    *,
+    port: int = DEFAULT_PORT,
+    cert_file: str | os.PathLike[str] | None = None,
+    verify_ssl: bool = True,
+    timeout: float = DEFAULT_TIMEOUT,
+    scheme: str = "https",
+    api_path: str = DEFAULT_API_PATH,
+    server_hostname: str | None = None,
+) -> list[ConexaClient]:
+    """Create one client per explicit ``(username, password)`` pair.
+
+    All clients share the gateway connection settings. With no credentials, a
+    single unauthenticated client is returned – matching
+    :func:`create_clients_from_env`.
+    """
+
+    credential_list = list(credentials or ())
+    if not credential_list:
+        credential_list = [(None, None)]
+    return [
+        create_client(
+            ip_address,
+            port=port,
+            username=username,
+            password=password,
+            cert_file=cert_file,
+            verify_ssl=verify_ssl,
+            timeout=timeout,
+            scheme=scheme,
+            api_path=api_path,
+            server_hostname=server_hostname,
+        )
+        for username, password in credential_list
+    ]
 
 
 def _numbered_credential_indices() -> list[int]:
@@ -1165,4 +1238,10 @@ def create_client_from_env(
     return _client_from_env()
 
 
-__all__ = ["ConexaClient", "create_client_from_env", "create_clients_from_env"]
+__all__ = [
+    "ConexaClient",
+    "create_client",
+    "create_client_from_env",
+    "create_clients",
+    "create_clients_from_env",
+]

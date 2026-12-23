@@ -10,7 +10,10 @@ from __future__ import annotations
 from collections.abc import Iterable, Sequence
 from contextlib import suppress
 from datetime import UTC, datetime, timedelta
+from types import MappingProxyType
 from typing import Any
+
+from obis_parser import OBIS, DLMSUnit
 
 try:
     from xsdata.formats.dataclass.serializers import XmlSerializer
@@ -28,7 +31,6 @@ except ModuleNotFoundError as exc:  # pragma: no cover - depends on optional ext
 from ._version import __version__
 from .client import MAX_READING_RANGE
 from .history import collect_readings
-from .measurement import DLMS_UNITS
 from .models import (
     Channel,
     ChannelReadings,
@@ -39,7 +41,22 @@ from .models import (
     UsagePointInfo,
 )
 from .models import UsagePoint as GatewayUsagePoint
-from .obis import parse_obis_code
+
+_VDE_UOM_BY_UNIT: MappingProxyType[DLMSUnit, int] = MappingProxyType(
+    {
+        DLMSUnit.DEGREE: 9,
+        DLMSUnit.JOULE: 31,
+        DLMSUnit.WATT: 38,
+        DLMSUnit.VOLT_AMPERE: 61,
+        DLMSUnit.VAR: 63,
+        DLMSUnit.WATT_HOUR: 72,
+        DLMSUnit.VOLT_AMPERE_HOUR: 71,
+        DLMSUnit.VAR_HOUR: 73,
+        DLMSUnit.AMPERE: 5,
+        DLMSUnit.VOLT: 29,
+        DLMSUnit.HERTZ: 33,
+    }
+)
 
 
 def _hex_bytes(value: object) -> bytes | None:
@@ -84,10 +101,12 @@ def _timestamp(value: str, field: str) -> datetime:
 
 
 def _obis_hex(value: str) -> str:
-    try:
-        return parse_obis_code(value).to_hex_string()
-    except (TypeError, ValueError) as exc:
-        raise ValueError(f"Invalid OBIS code in reading: {value!r}") from exc
+    obis = OBIS.parse(value)
+    if obis is None:
+        msg = f"Invalid OBIS code in reading: {value!r}"
+        raise ValueError(msg)
+    f_value = 255 if obis.f is None else obis.f
+    return bytes((int(obis.a), obis.b, obis.c, obis.d, obis.e, f_value)).hex()
 
 
 def _service_kind(obis_hex: str | None) -> int:
@@ -95,30 +114,26 @@ def _service_kind(obis_hex: str | None) -> int:
 
     if obis_hex is None:
         return 0
-    try:
-        group_a = parse_obis_code(obis_hex).a
-    except (TypeError, ValueError):
+    obis = OBIS.parse(obis_hex)
+    if obis is None:
         return 0
-    return {1: 0, 5: 5, 7: 1, 6: 4, 8: 2}.get(group_a, 0)
+    return {1: 0, 5: 5, 7: 1, 6: 4, 8: 2}.get(obis.a, 0)
 
 
 def _vde_uom(channel: Channel) -> int:
     if not channel.unit:
         return 72  # TRuDI default for a channel without a unit
-    try:
-        numeric = int(channel.unit)
-    except (TypeError, ValueError):
+    unit = DLMSUnit.from_raw(channel.unit)
+    if unit is None:
         return 0
-    info = DLMS_UNITS.get(numeric)
-    return info.vde_uom if info is not None and info.vde_uom is not None else 0
+    return _VDE_UOM_BY_UNIT.get(unit, 0)
 
 
 def _measurement_period(obis_hex: str) -> int:
-    try:
-        group_a = parse_obis_code(obis_hex).a
-    except (TypeError, ValueError):
+    obis = OBIS.parse(obis_hex)
+    if obis is None:
         return 900
-    return 3600 if group_a == 7 else 900
+    return 3600 if obis.a == 7 else 900
 
 
 def _status_fields(cosem_status: str) -> tuple[str | None, int]:
@@ -366,13 +381,8 @@ def build_vde_usage_points(
         scaler = _integer(channel.scaler, "channel.scaler")
         uom = _vde_uom(channel)
         period = _measurement_period(obis_hex)
-        definition = None
-        try:
-            from .obis_catalog import lookup_obis_code
-
-            definition = lookup_obis_code(obis_hex)
-        except (TypeError, ValueError):
-            pass
+        obis = OBIS.parse(obis_hex)
+        description = obis.name if obis is not None else None
         interval = _reading_interval(values, measurement_period=period)
         reading_type = vde.ReadingTypeExtension(
             power_of_ten_multiplier=0,
@@ -386,7 +396,7 @@ def build_vde_usage_points(
                 database=database_type,
                 usage_point_id=usage_point_id,
             ),
-            description=definition.name if definition is not None else None,
+            description=description,
             measurement_period=period,
         )
         meters.append(

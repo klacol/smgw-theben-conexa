@@ -10,14 +10,27 @@ die Versionierung folgt [Semantic Versioning](https://semver.org/lang/de/).
 
 - `hello-conexa`: CLI-Optionen für Datenbank, TAF-Auswahl, Historie und Zeitraum,
   OBIS-Filter, Rohwerte, Logbuch, Selbsttest und ausblendbares Zeitprofil
+- Programmatische Factories `create_client(...)` und `create_clients(...)` für
+  explizite Verbindungsparameter und mehrere Zugangsdatensätze ohne `.env`
+- `discover_gateway(clients)` zum Ermitteln der benutzerspezifisch sichtbaren Usage
+  Points, Zähler und OBIS-Kanäle inklusive Fehlerbericht pro Konto und Usage Point;
+  `hello-conexa --discover` gibt die Discovery direkt in der Konsole aus und zeigt
+  Medium, kanonischen OBIS-Code, Bezeichnung und den letzten Origin-Wert in Anzeigeeinheit.
+  `DiscoveredChannel` liefert alle Anzeigedaten fertig aufgelöst im Discovery-Ergebnis.
+- `TAF_NAMES`/`taf_name()` für die BSI-Bezeichnungen der Tarifanwendungsfälle;
+  die Discovery-Tabelle zeigt die TAF-Bezeichnung mit an
 
 ### Changed
 
+- OBIS-Parsing, Medienklassifikation, Katalog und DLMS-Skalierung auf die externe
+  Bibliothek `obis-parser>=0.1.0` umgestellt; die eigenen Module `obis.py`,
+  `obis_catalog.py` und `measurement.py` sowie deren alte Hilfsexporte wurden entfernt.
+  OBIS-Codes werden jetzt über `obis_parser.OBIS` aufgelöst; `scale_reading()`,
+  `display_unit_name()` und `dlms_unit_name()` bleiben als dünne Adapter erhalten.
+  Anzeigenamen und Medienklassifikation folgen den `obis-parser`-Konventionen; die
+  eigenen deutschen Namens- und Medium-Labeltabellen entfallen.
 - Mindestanforderung auf Python 3.13 angehoben; Python 3.11 und 3.12 werden nicht
   mehr unterstützt
-- `Medium`-Enum an OBIS-Gruppe A ausgerichtet: Wärme-Kostenverteiler, Kälte,
-  Kalt-/Warmwasser und sonstige Medien ergänzt; `COMPRESSED_AIR=9` war falsch und
-  entfällt ebenso wie `WATER` zugunsten von `COLD_WATER`
 
 ## [0.2.0] – 2026-12-18
 

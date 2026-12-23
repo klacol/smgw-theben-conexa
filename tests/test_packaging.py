@@ -66,9 +66,13 @@ def test_py_typed_marker_is_shipped_in_package() -> None:
 def test_public_api_contains_expected_symbols() -> None:
     expected = {
         "ConexaClient",
+        "create_client",
         "create_client_from_env",
+        "create_clients",
         "create_clients_from_env",
         "DatabaseType",
+        "discover_gateway",
+        "TAF_NAMES",
         "SmgwInfo",
         "UsagePoint",
         "UsagePointInfo",

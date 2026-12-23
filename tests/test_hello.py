@@ -16,11 +16,11 @@ from smgw_theben_conexa.client import (
     _parse_usage_points,
 )
 from smgw_theben_conexa.exceptions import ConexaNetworkError
+from smgw_theben_conexa.formatting import format_decimal
 from smgw_theben_conexa.hello import (
     HelloOptions,
     _display_value,
     _format_capture_time,
-    _format_decimal,
     collect_snapshot,
     main,
     render_snapshot,
@@ -49,6 +49,7 @@ class StubClient:
         self.info = _parse_gateway_info(
             smgw_info_payload(smgw_id="ETHE-TEST-0001", firmware={"version": "v-test"})
         )
+        self.username = "TESTUSER"
         self.gateway_info = None
         self.points = _parse_usage_points(
             user_info_payload(
@@ -100,6 +101,9 @@ class StubClient:
     def get_gateway_info(self):
         return self.info
 
+    def get_user_info(self):
+        return self.points
+
     def get_preferred_usage_points(self):
         return self.points
 
@@ -133,11 +137,11 @@ def _console() -> tuple[Console, StringIO]:
 
 
 def test_format_decimal_uses_german_separators_and_keeps_precision() -> None:
-    assert _format_decimal(Decimal("1234.5678")) == "1.234,5678"
-    assert _format_decimal(Decimal("-1234567.8")) == "-1.234.567,8"
-    assert _format_decimal(Decimal("0.000")) == "0"
-    assert _format_decimal(Decimal("-0.00")) == "0"
-    assert _format_decimal(Decimal("1000")) == "1.000"
+    assert format_decimal(Decimal("1234.5678")) == "1.234,5678"
+    assert format_decimal(Decimal("-1234567.8")) == "-1.234.567,8"
+    assert format_decimal(Decimal("0.000")) == "0"
+    assert format_decimal(Decimal("-0.00")) == "0"
+    assert format_decimal(Decimal("1000")) == "1.000"
 
 
 def test_format_capture_time_and_fallback() -> None:
@@ -180,8 +184,8 @@ def test_collect_snapshot_merges_accounts_and_enriches_obis_names() -> None:
         ("1.8.0", "1.234,5678", "kWh", [1]),
         ("2.8.0", "8.765,4321", "kWh", [2]),
     ]
-    assert snapshot.measurements[0].name == "Wirkenergie Bezug gesamt"
-    assert snapshot.measurements[1].name == "Wirkenergie Lieferung gesamt"
+    assert snapshot.measurements[0].name == "Active energy import"
+    assert snapshot.measurements[1].name == "Active energy export"
     assert snapshot.measurements[0].taf == "7"
     assert snapshot.measurements[0].meter == "TESTMETER0001"
 
@@ -235,7 +239,7 @@ def test_render_snapshot_contains_banner_meta_table_and_values() -> None:
         "v-test",
         "TESTMETER0001",
         "1.8.0",
-        "Wirkenergie Bezug gesamt",
+        "Active energy import",
         "1.234,5678 kWh",
         "TAF",
         "Konto",
@@ -486,3 +490,35 @@ def test_main_requires_both_time_bounds(monkeypatch) -> None:
         main(["--from", "2026-01-01T00:00:00Z"], console=_console()[0])
 
     assert exc_info.value.code == 2
+
+
+def test_main_discover_renders_visible_usage_points(monkeypatch) -> None:
+    client = StubClient(
+        channels=[{"obis": "0100010800ff", "scaler": "-1", "unit": "30"}],
+        readings=[{"obis": "0100010800ff", "readings": [reading(value="12345678")]}],
+    )
+    monkeypatch.setattr("smgw_theben_conexa.hello.create_clients_from_env", lambda: [client])
+    console, stream = _console()
+
+    assert main(["--discover"], console=console) == 0
+    output = stream.getvalue()
+
+    assert "Conexa Discovery" in output
+    assert "TESTMETER0001" in output
+    assert output.count("TESTMETER0001") == 1
+    assert "Electricity" in output
+    assert "1-0:1.8.0" in output
+    assert "Active energy import" in output
+    assert "0100010800ff" not in output
+    assert "Faktor" in output
+    assert "Rohwert × Faktor = Wert in der angegebenen Einheit" in output
+    assert "0,1" in output
+    assert "Wh" in output
+    assert "Zählerstandsgangmessung" in output
+    assert output.count("Zählerstandsgangmessung") == 1
+    assert output.count("running") == 1
+    assert "1.234,5678 kWh" in output
+    assert "| 30" not in output
+    assert "origin" in output
+    assert "derived" in output
+    assert "TAF" in output

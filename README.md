@@ -17,7 +17,10 @@ Eigenständige Python-Bibliothek für das **Theben CONEXA 3.0 Smart Meter Gatewa
 - Korrektes `channels`-Format (`{"obis": "..."}`), UTC-normalisierte Zeitstempel, 24-Stunden-Default für Readings und lokale Prüfung des 31-Tage-Limits
 - `python-dotenv`-Unterstützung für `CONEXA_*`-Variablen
 - Optionaler **Async-Client auf Basis von httpx** für asyncio und Home-Assistant-Anwendungen
+- OBIS-Parsing, Medienklassifikation, Katalog und DLMS-Skalierung über `obis-parser>=0.1.0`
+- Programmatische `create_client(...)`- und `create_clients(...)`-Factories unabhängig von `.env`
 - **HelloConexa**-Konsolenclient mit Rich-Tabellen, Scaler-Umrechnung und Einheitenanzeige
+- Unterstützung für 1:n Szenarien, d.h. am SMGW können beliebig viele Zähler angeschlossen werden, deren Daten über das SNFG abgefragt werden können. Jeder Zähler kann beliebig viele OBIS Codes ausliefern.h
 - Python 3.13+ und `py.typed`
 
 ## Installation
@@ -70,8 +73,12 @@ Danach die `.env` öffnen und mindestens diese drei Werte ausfüllen:
 
 ```dotenv
 CONEXA_IP_ADDRESS=192.0.2.10
-CONEXA_USERNAME1=ihr-benutzername
-CONEXA_PASSWORD1=ihr-passwort
+CONEXA_USERNAME1=benutzer1
+CONEXA_PASSWORD1=passwort1
+CONEXA_USERNAME2=benutzer2
+CONEXA_PASSWORD2=passwort2
+CONEXA_USERNAME3=benutzer3
+CONEXA_PASSWORD3=passwort3
 ```
 
 `CONEXA_PORT=443` kann unverändert bleiben. Ein zweiter Zugangsdatensatz ist optional: `CONEXA_USERNAME2` und `CONEXA_PASSWORD2` nur ausfüllen, wenn ein weiteres Konto abgefragt werden soll – zum Beispiel ein separater Benutzer für die Einspeisung, der zusätzliche Kanäle wie die Einspeiseenergie freigibt. Die `.env` wird aus dem aktuellen Arbeitsverzeichnis geladen, ist in `.gitignore` eingetragen und sollte nicht eingecheckt werden.
@@ -142,6 +149,7 @@ uv run hello-conexa --self-test
 | `--log [N]` | die letzten `N` Logbucheinträge anzeigen (ohne `N`: 20) |
 | `--self-test` | Gateway-Selbsttest auslösen; schreibt ins Log und ist kein rein lesender Aufruf |
 | `--no-timings` | das Zeitprofil am Ende nicht anzeigen |
+| `--discover` | nur sichtbare Usage Points, Zähler und OBIS-Kanäle je Konto anzeigen |
 
 Die Ausgabe enthält Gateway-ID, Firmware, Zähler, verbundene Konten und je Messwert: OBIS-Kurz- und Hexform, Klartextname aus dem OBIS-Katalog, skalierten Wert mit Einheit, Erfassungszeit, TAF und die beteiligten Konten. Bekannte Energieeinheiten werden von
 Wh/VAh/varh in kWh/kVAh/kvarh umgerechnet (z. B. Rohwert `12345678`, Scaler `-1`, Einheitencode `30` → `1.234,5678 kWh`). Fehler eines Kontos werden gesammelt angezeigt, die übrigen Konten laufen weiter.
@@ -158,9 +166,9 @@ eher für Momentaufnahmen und periodische Abfragen als für eine verzögerungsfr
 Für die TLS-Prüfung muss der verwendete Hostname zum Zertifikat passen. Die CONEXA-Geräte haben in der Regel einen SAN-Namen wie `ethe0300186023.sm`. Dieser kann als Hostname verwendet und per DNS/Hosts auf die Gateway-IP gezeigt werden. Alternativ genügt die Gateway-IP: Bei einer einzelnen DNS-SAN liest die Bibliothek den Namen aus dem gepinnten Zertifikat und verwendet ihn automatisch für SNI und Hostnamenprüfung.
 
 ```python
-from smgw_theben_conexa import ConexaClient
+from smgw_theben_conexa import create_client
 
-with ConexaClient(
+with create_client(
     ip_address="ethe0300186023.sm",
     username="ihr-benutzername",
     password="ihr-passwort",
@@ -186,12 +194,35 @@ with ConexaClient(
 
 `connect()` führt standardmäßig einen ICMP-Ping aus (nur Warnung, kein Abbruch) und ruft `smgw-info` ab, um Zugangsdaten und Schnittstelle zu validieren. Mit `connect(check_ping=False, validate=False)` lässt sich nur die Session vorbereiten. Ein Exit-Code 0 des Ping-Befehls allein gilt nicht als erreichbar: Die Prüfung verlangt zusätzlich eine echte Echo-Antwort mit TTL-Wert, weil Windows auch bei `Destination Host Unreachable` teils Code 0 liefert.
 
+### Clients programmatisch erstellen
+
+`create_client(...)` nimmt alle Verbindungsparameter direkt entgegen und liest weder
+`.env` noch Prozessumgebungsvariablen. Für mehrere Zugangsdatensätze desselben Gateways
+– etwa getrennt für Bezug und Einspeisung – gibt es `create_clients(...)`:
+
+```python
+from smgw_theben_conexa import create_clients
+
+clients = create_clients(
+    ip_address="ethe0300186023.sm",
+    credentials=[
+        ("benutzer-bezug", "passwort-bezug"),
+        ("benutzer-einspeisung", "passwort-einspeisung"),
+    ],
+)
+```
+
+Beide Funktionen akzeptieren die übrigen Verbindungseinstellungen wie `port`,
+`scheme`, `server_hostname`, `cert_file`, `verify_ssl`, `timeout` und `api_path` als
+Argumente. Ohne `credentials` liefert `create_clients()` einen einzelnen Client ohne
+Authentifizierung.
+
 ### Verbindung über eine IP-Adresse
 
 Wenn das Gateway nur per IP erreichbar ist und der SAN-Name nicht im DNS/Hosts steht, kann die TCP-Verbindung zur IP aufgebaut und das Zertifikat trotzdem gegen den SAN-Namen geprüft werden. Bei genau einem DNS-SAN geschieht das automatisch:
 
 ```python
-client = ConexaClient(
+client = create_client(
     ip_address="192.0.2.10",  # SAN ethe0300186023.sm wird aus dem Pin gelesen
     username="ihr-benutzername",
     password="ihr-passwort",
@@ -201,7 +232,7 @@ client = ConexaClient(
 Ein expliziter Wert ist nur nötig, wenn das Zertifikat mehrere DNS-SANs enthält (dann wird bewusst kein Name geraten) oder wenn ein bestimmter Name erzwungen werden soll:
 
 ```python
-client = ConexaClient(
+client = create_client(
     ip_address="192.0.2.10",
     server_hostname="ethe0300186023.sm",  # DNS-Name aus dem Zertifikat (SAN)
     username="ihr-benutzername",
@@ -226,7 +257,9 @@ Ist der plattformspezifische Standardordner für den laufenden Python-Prozess ni
 Vor der ersten Freigabe den Fingerprint mit den Angaben des Geräts/Netzbetreibers vergleichen:
 
 ```python
-client = ConexaClient("ethe0300186023.sm", cert_file="ethe0300186023.pem")
+from smgw_theben_conexa import create_client
+
+client = create_client("ethe0300186023.sm", cert_file="ethe0300186023.pem")
 client.download_certificate()
 print(client.certificate_fingerprint())
 ```
@@ -267,6 +300,9 @@ Async-Client je Zugangsdatenpaar. Auch `async with` beendet den Client ordnungsg
 `close()` ist bewusst async und heißt `aclose()`.
 
 ## Konfiguration über Umgebungsvariablen
+
+Die `*_from_env`-Funktionen sind ausschließlich die Bequemlichkeitsschicht für
+`.env`/Umgebungsvariablen. Der allgemeine programmatische Weg ist `create_client(...)`.
 
 ```dotenv
 CONEXA_IP_ADDRESS=192.0.2.10
@@ -338,6 +374,86 @@ Das Modell folgt der Gateway-Struktur:
 - Das Gerät kann denselben Zähler über mehrere laufende Tarife sichtbar machen. Auf dem Testgateway lieferten TAF 1 und TAF 7 identische Readings. Für Auswertungen je Zähler daher `get_preferred_usage_points()` verwenden; `get_active_usage_points()` liefert bewusst alle laufenden Tarifansichten.
 - Unterschiedliche Zugangsdaten desselben Gateways können unterschiedliche Kanäle sehen (z. B. Konto 1 nur Bezug, Konto 2 nur Einspeisung). `create_clients_from_env()` legt für jedes konfigurierte Zugangsdatenpaar einen Client an. Zum Zusammenführen von Werten eine OBIS-Angabe immer mit Zähler und Kontext (z. B. Zählernummer + OBIS, nicht OBIS allein) identifizieren.
 
+### Discovery: sichtbare Zähler und OBIS-Kanäle
+
+Welche Usage Points, Zähler und Kanäle ein Benutzer sehen darf, legt der Netzbetreiber
+fest. Deshalb lässt sich das nicht vorab aus Konfigurationswerten ableiten, sondern
+muss über das Gateway erkundet werden. `discover_gateway(clients)` liest diese
+Berechtigungen pro Zugangsdatensatz aus, ohne fest eingebaute Zähler- oder OBIS-Listen:
+
+```python
+from smgw_theben_conexa import create_clients, discover_gateway
+
+clients = create_clients(
+    "ethe0300186023.sm",
+    [("benutzer-bezug", "passwort-bezug"), ("benutzer-einspeisung", "passwort-einspeisung")],
+)
+for client in clients:
+    client.connect(check_ping=False)
+
+try:
+    discovery = discover_gateway(clients, read_latest=True)
+    for account in discovery.accounts:
+        print(account.username, account.errors)
+        for point in account.usage_points:
+            print(
+                point.taf_number,
+                point.taf_description,
+                point.is_running,
+                [m.meter_id for m in point.meters],
+            )
+            for channel in point.channels:
+                print(
+                    channel.database,
+                    channel.medium,
+                    channel.obis,
+                    channel.name,
+                    channel.display_value,
+                    channel.unit,
+                    channel.factor,
+                )
+finally:
+    for client in clients:
+        client.close()
+```
+
+`discover_gateway()` ruft standardmäßig ausschließlich `user-info` und
+`usage-point-info` auf. Mit `read_latest=True` werden zusätzlich die letzten
+Origin-Werte geladen. Fehler werden in `account.errors` bzw. `point.errors` gesammelt;
+die übrigen Konten und Usage Points werden weiter ausgelesen. Die Clients müssen vor
+dem Aufruf verbunden sein.
+
+Das Ergebnis ist vollständig aufgelöst und für die Weitergabe wie für die Ausgabe
+geeignet: `DiscoveredChannel` enthält Datenbank, Medium, kanonischen OBIS-Code,
+Bezeichnung, Einheit, Faktor und – sofern gelesen – den Anzeigewert (`display_value`),
+Rohwert (`raw_value`) und die Erfassungszeit (`captured_at`). Die Gateway-Rohwerte
+`source_obis`, `unit_code` und `scaler` bleiben ebenfalls erhalten. `has_errors`
+zeigt an, ob das Ergebnis Teilfehler enthält.
+
+Alternativ direkt auf der Kommandozeile mit allen Zugangsdatensätzen aus `.env`:
+
+```powershell
+uv run python hello_conexa.py --discover
+```
+
+Die Tabelle zeigt das aus dem OBIS-Code aufgelöste Medium, den kanonischen OBIS-Code
+(z. B. `1-0:1.8.0`) und die Bezeichnung aus `obis-parser`. Die Spalte `Wert (origin)`
+enthält den letzten Origin-Wert in der Anzeigeeinheit (z. B. `20.521,7743 kWh`), damit
+du ihn direkt mit der Anzeige des Zählers vergleichen kannst. Die Spalte `Faktor`
+zeigt den angewendeten Multiplikator `10^Scaler`: `Scaler=-1` wird also als `0,1`
+angezeigt. Für die Spalte `Einheit` gilt: `Rohwert × Faktor = Wert in dieser Einheit`.
+Bei `Wh` ergibt sich die Anzeige in kWh erst durch eine zusätzliche Division durch 1000.
+Unbekannte Einheitencodes erscheinen als `Code <n>`. Die TAF-Kopfzeile ergänzt die
+Nummer um ihre Bezeichnung aus `TAF_NAMES`, z. B. `7 · Zählerstandsgangmessung`.
+
+```python
+from smgw_theben_conexa import TAF_NAMES, taf_name
+
+print(TAF_NAMES[1])  # "Datensparsamer Tarif"
+print(TAF_NAMES[7])  # "Zählerstandsgangmessung"
+print(taf_name("7"))  # "Zählerstandsgangmessung"
+```
+
 ### Readings
 
 - `channels` wird als Liste von OBIS-Codes übergeben:
@@ -346,30 +462,35 @@ Das Modell folgt der Gateway-Struktur:
 - Zeitangaben können ISO-8601-Strings oder `datetime`-Objekte sein; naive Werte gelten als UTC.
 - `database` akzeptiert `DatabaseType` oder den passenden String, z. B. `"origin"`.
 
-### OBIS-Codes umwandeln
+### OBIS-Codes
 
-Es gibt folgende OBIS-Helfer:
+OBIS-Parsing, Medienklassifikation und der Katalog kommen aus
+[`obis-parser`](https://pypi.org/project/obis-parser/). Die wichtigsten Typen werden
+von `smgw_theben_conexa` direkt weitergereicht:
 
 ```python
-from smgw_theben_conexa import obis_from_bytes, obis_to_bytes, parse_obis_code
+from smgw_theben_conexa import OBIS, OBISMedium
 
-raw = obis_to_bytes("1.8.0")  # Kurzform -> b'\x01\x00\x01\x08\x00\xff'
-raw = obis_to_bytes("1-0:1.8.0*255")  # vollständige Form -> dieselben Bytes
-raw = obis_to_bytes("0100010800ff")  # Hexform des Gateways -> dieselben Bytes
-obis_from_bytes(raw)  # -> "0100010800ff"
+obis = OBIS.parse("0100010800ff")  # auch "1.8.0", Kurz- oder Vollnotation
+if obis:
+    print(obis.canonical)  # "1-0:1.8.0"
+    print(obis.medium)  # "Electricity" (OBISMedium.ELECTRICITY)
+    print(obis.name)  # "Active energy import"
+    print(obis.channel, obis.tariff)  # 0 0
+    print(obis.decode().unit)  # "kWh"
 
-parts = parse_obis_code("0100020800ff")  # A=1, B=0, C=2, D=8, E=0, F=255
-parts.to_short_string()  # "2.8.0"
-parts.to_full_string()  # "1-0:2.8.0*255"
-parts.to_hex_string()  # "0100020800ff"
-parts.to_bytes()  # b'\x01\x00\x02\x08\x00\xff'
+print(OBISMedium.HEAT)  # "Heat"
 ```
 
-Unterstützt werden zwölf Hex-Zeichen (Groß-/Kleinschreibung egal), die vollständige A-B:C.D.E*F-Notation, die Kurzform C.D.E (A=1, B=0, F=255 als Default) sowie die historische A.C.D.E-Notation. Leerraum wird ignoriert. Ungültige Längen, Zeichen oder Werte außerhalb 0–255 lösen `ValueError` aus; `obis_from_bytes()` verlangt genau sechs Bytes.
+Die früheren projektlokalen Parser- und Byte-Helfer (`parse_obis_code`,
+`ObisCodeParts`, `obis_to_bytes`, `obis_from_bytes`) sowie `lookup_obis_code` und
+`medium_from_obis_code` wurden entfernt. Für OBIS-Codes gilt jetzt das
+`OBIS`-Modell von `obis-parser`; dessen Dokumentation beschreibt alle unterstützten
+Notationen und Eigenschaften.
 
 ### Messwerte skalieren und Einheiten
 
-Die Rohwerte vom Gateway werden durch `Channel.scaler` (Zehnerpotenz) und `Channel.unit` (DLMS-Einheitencode) interpretiert. Die Zuordnung folgt dem Theben-Adapter für VDE-AR-E 2418-6/TRuDI; Energie wird in der Anzeige auf kWh-Größen umgerechnet:
+Die Rohwerte vom Gateway werden durch `Channel.scaler` (Zehnerpotenz) und `Channel.unit` (DLMS-Einheitencode) interpretiert. Einheiten und Skalierung kommen aus `obis-parser` (`DLMSUnit`, `OBIS.scale_value()`); die Anzeige rechnet Energie auf kWh-Größen um:
 
 ```python
 from decimal import Decimal
@@ -382,6 +503,7 @@ dlms_unit_name("30")  # 'Wh'
 ```
 
 `Reading.scaled_value("-1", unit_code="30")` führt dieselbe Umrechnung direkt auf einem Messwert aus. Erkannt werden u. a. `30`→Wh/kWh, `27`→W, `31`→VAh/kVAh, `32`→varh/kvarh, `33`→A, `35`→V und `44`→Hz. Unbekannte Einheitencodes werden nicht geraten, sondern bleiben als `Code <n>` sichtbar.
+Die Standardbedeutungen der übrigen `DLMSUnit`-Werte folgen `obis-parser`, z. B. `25`→J, `26`→J/h und `34`→C.
 
 ### Zeitmessung
 
@@ -402,34 +524,25 @@ print(summary.client_seconds, summary.client_percent)
 
 ### Medium- und OBIS-Codelisten
 
-Die Referenzdaten sind als unveränderlicher Katalog verfügbar:
+Die OBIS-Referenzdaten und Medienklassifikation kommen aus `obis-parser`. Dort stehen
+der vollständige Katalog (`OBIS_CATALOG`), die Messmetadaten (`obis.decode()`) und
+das Medium-Enum (`OBISMedium`) bereit:
 
 ```python
-from smgw_theben_conexa import (
-    OBIS_CODE_DEFINITIONS,
-    Medium,
-    lookup_obis_code,
-    medium_from_obis_code,
-)
+from smgw_theben_conexa import OBIS, OBISMedium
 
-definition = lookup_obis_code("1.8.0")  # auch "1-0:1.8.0*255" oder "0100010800ff"
-assert definition is not None
-print(definition.name, definition.unit)  # Wirkenergie Bezug gesamt kWh
-print(definition.code_type, definition.direction)
-
-medium_from_obis_code("0600010800ff")  # Medium.HEAT
-# Für die Kurzform C.D.E bestimmt default_medium die A-Gruppe:
-lookup_obis_code("1.8.0", medium=Medium.HEAT)  # None (kein Standard-Eintrag)
+obis = OBIS.parse("0100010800ff")
+if obis:
+    print(obis.name)  # "Active energy import"
+    print(obis.decode().unit)  # "kWh"
+    print(obis.medium)  # "Electricity" (OBISMedium.ELECTRICITY)
+print(OBISMedium.GAS)  # "Gas"
 ```
 
-- `Medium`: `ABSTRACT=0`, `ELECTRICITY=1`, `HEAT_COST_ALLOCATOR=4`, `COOLING=5`,
-  `HEAT=6`, `GAS=7`, `COLD_WATER=8`, `HOT_WATER=9`, `OTHER=15`
-- `EnergyDirection`: `CONSUMPTION`, `FEED_IN`, `PRODUCTION`, `CHARGING`, `DISCHARGING`
-- `ObisCodeType`: Kategorien z. B. `POWER_CURRENT`,
-  `HEAT_ENERGY_TOTAL`, `OTHER`
-- `OBIS_CODE_DEFINITIONS`: die 13 Standarddefinitionen für Elektrizität mit Name, Beschreibung, Einheit, Medium, Kanal, Messgröße, Tarifregister, Typ, Richtung und Kennzeichen (`is_cumulative`, `is_instantaneous`, …)
-- `lookup_obis_code()` findet eine Definition über Kurz-, Voll- oder Hexschreibweise; unbekannte oder ungültige Codes liefern `None`.
-- Die `ObisCodeType`- und `Medium`-Aufzählungen enthalten nur Elektrizitätsdefinitionen; Wärme, Gas und Wasser sind als Medium vorhanden, aber nicht mit eigenen Standardeinträgen befüllt.
+Anzeigenamen, Medienklassifikation und Katalog folgen den Konventionen von
+`obis-parser`. Die früheren eigenen Kataloge, Enums und deutschen
+Namensüberschreibungen (`OBIS_CODE_DEFINITIONS`, `ObisCodeDefinition`,
+`ObisCodeType`, `EnergyDirection`, `MEDIUM_LABELS`, `Medium`) wurden entfernt.
 
 ### Historische Readings in 31-Tage-Blöcken
 
@@ -523,7 +636,7 @@ from smgw_theben_conexa import (
 )
 
 try:
-    with ConexaClient("ethe0300186023.sm", username="user", password="secret") as client:
+with create_client("ethe0300186023.sm", username="user", password="secret") as client:
         client.connect()
         info = client.get_gateway_info()
 except ConexaAuthenticationError as error:

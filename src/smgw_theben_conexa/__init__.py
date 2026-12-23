@@ -2,9 +2,24 @@
 
 from typing import Any
 
+from obis_parser import OBIS, DLMSUnit, OBISMedium, UnitValidation
+
 from ._version import __version__
 from .auth import ThebenDigestAuth
-from .client import ConexaClient, create_client_from_env, create_clients_from_env
+from .client import (
+    ConexaClient,
+    create_client,
+    create_client_from_env,
+    create_clients,
+    create_clients_from_env,
+)
+from .discovery import (
+    AccountDiscovery,
+    DiscoveredChannel,
+    DiscoveredUsagePoint,
+    GatewayDiscovery,
+    discover_gateway,
+)
 from .exceptions import (
     ConexaAPIError,
     ConexaAuthenticationError,
@@ -18,13 +33,6 @@ from .history import (
     iter_readings,
     iter_time_windows,
     merge_channel_readings,
-)
-from .measurement import (
-    DLMS_UNITS,
-    UnitInfo,
-    display_unit_name,
-    dlms_unit_name,
-    scale_reading,
 )
 from .models import (
     BillingPeriod,
@@ -44,27 +52,13 @@ from .models import (
     select_active_usage_points,
     select_preferred_usage_points,
 )
-from .obis import (
-    OBIS_BYTE_LENGTH,
-    ObisCodeParts,
-    obis_from_bytes,
-    obis_to_bytes,
-    parse_obis_code,
-)
-from .obis_catalog import (
-    MEDIUM_LABELS,
-    OBIS_CODE_DEFINITIONS,
-    EnergyDirection,
-    Medium,
-    ObisCodeDefinition,
-    ObisCodeType,
-    lookup_obis_code,
-    medium_from_obis_code,
-)
+from .taf import TAF_NAMES, taf_name
 from .timings import RequestTiming, TimingSummary, summarize_timings
+from .units import display_unit_name, dlms_unit_name, scale_reading
 
 __all__ = [
     "BillingPeriod",
+    "AccountDiscovery",
     "Certificate",
     "Channel",
     "ChannelReadings",
@@ -75,47 +69,44 @@ __all__ = [
     "ConexaNetworkError",
     "ConexaProtocolError",
     "DatabaseType",
-    "DLMS_UNITS",
-    "EnergyDirection",
+    "DLMSUnit",
+    "DiscoveredChannel",
+    "DiscoveredUsagePoint",
     "FirmwareInfo",
+    "GatewayDiscovery",
     "LogEntry",
     "LogLevel",
     "Meter",
-    "Medium",
-    "MEDIUM_LABELS",
-    "OBIS_CODE_DEFINITIONS",
-    "OBIS_BYTE_LENGTH",
-    "ObisCodeDefinition",
-    "ObisCodeParts",
-    "ObisCodeType",
+    "OBIS",
+    "OBISMedium",
     "Reading",
     "ReadingChunk",
     "RequestTiming",
     "SmgwInfo",
+    "TAF_NAMES",
     "ThebenDigestAuth",
     "TimingSummary",
-    "UnitInfo",
+    "UnitValidation",
     "UsagePoint",
     "UsagePointInfo",
     "__version__",
+    "create_client",
     "create_client_from_env",
+    "create_clients",
     "create_clients_from_env",
     "collect_readings",
     "dlms_unit_name",
     "display_unit_name",
+    "discover_gateway",
     "group_usage_points_by_meter",
     "iter_readings",
     "iter_time_windows",
-    "lookup_obis_code",
-    "medium_from_obis_code",
     "merge_channel_readings",
-    "obis_from_bytes",
-    "obis_to_bytes",
-    "parse_obis_code",
     "scale_reading",
     "select_active_usage_points",
     "select_preferred_usage_points",
     "summarize_timings",
+    "taf_name",
 ]
 
 _ASYNC_EXPORTS = {

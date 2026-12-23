@@ -7,7 +7,7 @@ from decimal import Decimal
 import pytest
 
 from smgw_theben_conexa import (
-    DLMS_UNITS,
+    DLMSUnit,
     Reading,
     display_unit_name,
     dlms_unit_name,
@@ -92,9 +92,11 @@ def test_scale_reading_with_unit_code_uses_display_convention(
         (33, "A", "A"),
         (35, "V", "V"),
         (44, "Hz", "Hz"),
-        (34, "J", "J"),
-        (26, "J", "J"),
+        (25, "J", "J"),
+        (26, "J/h", "J/h"),
+        (34, "C", "C"),
         (8, "°", "°"),
+        (70, "dBm", "dBm"),
     ],
 )
 def test_unit_names(code: int | str, symbol: str, display: str) -> None:
@@ -123,7 +125,7 @@ def test_reading_scaled_value_delegates_to_scale_helper() -> None:
     assert reading.scaled_value("-1", unit_code=30) == Decimal("1234.5678")
 
 
-def test_dlms_units_cover_energy_and_power_codes() -> None:
-    assert DLMS_UNITS[30].symbol == "Wh"
-    assert DLMS_UNITS[30].exponent_adjust == -3
-    assert DLMS_UNITS[27].exponent_adjust == 0
+def test_dlms_units_come_from_obis_parser() -> None:
+    assert DLMSUnit.from_raw("30") is DLMSUnit.WATT_HOUR
+    assert DLMSUnit.WATT_HOUR.is_kilo_energy is True
+    assert DLMSUnit.WATT.is_kilo_energy is False
